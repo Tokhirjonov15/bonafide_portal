@@ -14,6 +14,7 @@ import * as PDFLib from "./vendor/pdf-lib.min.js";
 import fontkit from "./vendor/fontkit.umd.min.js";
 import { normExtra, normFields, FIELD_COLUMNS } from "./product-fields.js";
 import { resetPlan } from "./stock-reset.js";
+import { foldState } from "./state-fold.js";
 import { buildDgamtUrl, parseDgamtXml, itemWarning, safeMessage, createCache, friendlyMessage } from "./hira.js";
 import { normCountQty, adjustment, summarize, planOut, floorTotal } from "./stocktake.js";
 
@@ -234,12 +235,13 @@ function normDate(v) {
 const kindVal = (v) => { v = s(v); return v === "약품" || v === "물품" ? v : ""; };   // 약품/물품 직접 지정 — 그 밖의 값은 '자동'
 
 /* ---------- 조회 ---------- */
-async function listProducts(env) {
-  const { results } = await env.DB.prepare(`
-    SELECT p.id, p.name, p.cat, p.loc, p.unit, p.bar,
+const PRODUCT_COLS = `p.id, p.name, p.cat, p.loc, p.unit, p.bar,
            p.min_qty AS min, p.par_qty AS par, p.alt, p.price, p.vendor,
            p.order_unit AS ounit, p.order_group AS ogrp, p.rx_code AS rx, COALESCE(p.hidden,0) AS hidden, COALESCE(p.kind,'') AS kind, COALESCE(p.alt_of,'') AS altOf, p.created_at,
-           COALESCE(p.rx_price,0) AS rxPrice, COALESCE(p.pay_type,'') AS payType, COALESCE(p.pay_code,'') AS payCode, COALESCE(p.own_code,'') AS ownCode,
+           COALESCE(p.rx_price,0) AS rxPrice, COALESCE(p.pay_type,'') AS payType, COALESCE(p.pay_code,'') AS payCode, COALESCE(p.own_code,'') AS ownCode`;
+async function listProducts(env) {
+  const { results } = await env.DB.prepare(`
+    SELECT ${PRODUCT_COLS},
            COALESCE(SUM(CASE WHEN m.type='in' THEN m.qty ELSE -m.qty END), 0) AS stock
     FROM products p
     LEFT JOIN movements m ON m.pid = p.id
@@ -247,6 +249,24 @@ async function listProducts(env) {
     ORDER BY p.name COLLATE NOCASE
   `).all();
   return results || [];
+}
+
+/* /state 용 (2026-11-27): 기록을 한 번만 읽는다. 재고·층별·유통기한 묶음은 foldState 가 같은 값으로 만든다 */
+async function loadStateData(env) {
+  const [prods, groups] = await Promise.all([
+    env.DB.prepare(`SELECT ${PRODUCT_COLS} FROM products p ORDER BY p.name COLLATE NOCASE`).all(),
+    env.DB.prepare(`
+      SELECT pid, COALESCE(floor,'') AS floor, COALESCE(expiry,'') AS expiry,
+             SUM(CASE WHEN type='in' THEN qty ELSE -qty END) AS qty
+      FROM movements GROUP BY pid, COALESCE(floor,''), COALESCE(expiry,'')
+    `).all()
+  ]);
+  return foldState(prods.results || [], groups.results || [], floorOfLoc);
+}
+/* 기록이 바뀌었는지 보는 값 — 1행만 읽는다 (2026-11-27). 같은 시각 입력도 잡도록 rowid 도 함께 */
+async function stateVersion(env) {
+  const r = await env.DB.prepare(`SELECT MAX(ts) AS t, MAX(rowid) AS r FROM movements`).first();
+  return ((r && r.t) || 0) + "." + ((r && r.r) || 0);
 }
 
 /* 층별 재고 (2026-10-06): 품목마다 {층: 수량}. 층이 비어 있는 예전 기록은 품목 위치(loc)의 층으로, 위치도 없으면 '' (미지정) */
@@ -1641,12 +1661,14 @@ async function handleApi(request, env, url, ident, ctx) {
   const actor = staff ? staff.id : (access ? access.email : s(body.who));
 
   /* 현황 + 로트 + 최근 기록 */
+  /* 바뀐 게 있는지만 (2026-11-27) — 화면이 15초마다 이걸로 확인하고, 달라졌을 때만 /state 를 읽는다 */
+  if (path === "/state/ping" && method === "GET") {
+    return json({ v: await stateVersion(env) });
+  }
   if (path === "/state" && method === "GET") {
-    const [products, lotsRaw, movements] = await Promise.all([
-      listProducts(env), listLots(env), listMovements(env)
-    ]);
-    await attachFloors(env, products);   // 층별 재고 (2026-10-06)
-    return json({ products, lots: adjustLots(products, lotsRaw), movements, me, serverTime: Date.now() });
+    const v = await stateVersion(env);   // 기록을 읽기 전에 먼저 — 읽는 사이 생긴 변경은 다음 확인에서 잡힌다
+    const [{ products, lots }, movements] = await Promise.all([loadStateData(env), listMovements(env)]);
+    return json({ products, lots: adjustLots(products, lots), movements, me, serverTime: Date.now(), v });
   }
 
   /* 통계표(약품·물품 — 구글시트 '간호 재고파악' 틀) — 보기는 모두, 저장은 관리자만 (2026-09-27) */
