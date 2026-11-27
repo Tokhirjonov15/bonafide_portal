@@ -22,8 +22,18 @@ test("/state 응답에 v 가 있고, 기록을 읽기 전에 구한다", () => {
   assert.ok(state.includes("stateVersion("));
   assert.ok(state.indexOf("stateVersion(") < state.indexOf("loadStateData("), "v 먼저");
 });
-test("/state/ping — MAX(ts), MAX(rowid) 1행", () => {
+test("stateVersion — MAX 두 개를 한 쿼리에 쓰면 SQLite 가 인덱스를 전부 훑는다 → 서브쿼리로 나눠 각각 1행 조회", () => {
+  const i = src.indexOf("async function stateVersion");
+  const body = src.slice(i, src.indexOf("}", src.indexOf("return", i)));
+  assert.ok(i >= 0);
+  assert.ok(body.includes("(SELECT MAX(ts) FROM movements)") && body.includes("(SELECT MAX(rowid) FROM movements)"));
+  assert.ok(!body.includes("MAX(ts) AS t, MAX(rowid)"), "한 쿼리에 두 MAX 금지");
+});
+test("/state/ping — 경로가 있고 GROUP BY·COUNT 를 쓰지 않는다", () => {
   assert.ok(p >= 0);
-  assert.ok(src.includes("MAX(ts)") && src.includes("MAX(rowid)"));
-  assert.ok(!/GROUP BY|COUNT\(/.test(ping));
+  assert.ok(!ping.includes("GROUP BY") && !ping.includes("COUNT("));
+});
+test("loadStateData 의 기록 읽기는 NOT INDEXED — 인덱스 훑기 + 표 되짚어 읽기(2N)를 피해 N행만 읽는다", () => {
+  const lb = src.indexOf("async function loadStateData");
+  assert.ok(src.slice(lb, src.indexOf("async function stateVersion")).includes("FROM movements NOT INDEXED"));
 });

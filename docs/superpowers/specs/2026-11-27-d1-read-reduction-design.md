@@ -47,3 +47,9 @@
 - 자동 테스트: 접기 함수가 참조 구현과 같은 결과(여러 경우) / 화면 정적 테스트(`poll`이 ping 사용, 폴백 존재)
 - 로컬 서버: `/state` 결과가 변경 전후 **동일**한지(같은 DB에서 JSON 비교), `/state/ping`이 입출고 뒤에 값이 바뀌는지, 기존 E2E 스크립트 재실행
 - 읽기량: 로컬 D1 `meta.rows_read`로 `/state` 호출 전후 비교(가능하면), 배포 후 대시보드 Metrics
+
+## 구현 중 바뀐 점
+- **`/state/ping`의 쿼리는 서브쿼리 2개**: `SELECT MAX(ts), MAX(rowid) FROM movements` 처럼 한 쿼리에 MAX 를 둘 쓰면 SQLite 가 끝 1행 조회로 최적화하지 못하고 인덱스를 전부 훑는다(실행 계획 `SCAN … COVERING INDEX`). `(SELECT MAX(ts) …)`, `(SELECT MAX(rowid) …)` 로 나누면 `SEARCH` 로 바뀐다.
+- **기록 묶음 읽기에 `NOT INDEXED`**: 기본 계획은 `idx_mv_pid` 인덱스를 훑으며 표를 되짚어 읽는다. 표를 한 번만 훑도록 고정해 읽는 행 수를 기록 수 N 으로 묶었다.
+- **검증**: 같은 로컬 DB 에서 예전 코드(`origin/develop`) 서버와 새 서버의 `/state` JSON(품목·재고·층별·유통기한 묶음·기록)이 완전히 같음을 비교했다. D1 로컬은 `rows_read` 를 알려 주지 않아 읽기량은 SQLite 실행 계획으로 확인했다 — **실제 읽기량은 배포 후 Cloudflare 대시보드 D1 → Metrics 로 확인**.
+- **한계**: 인덱스 없이 표를 훑는 방식이라 `/state` 전체 읽기는 여전히 기록 수 N 에 비례한다(예전의 약 3분의 1). 그래도 부족하면 C안(재고 열 저장)을 검토한다.

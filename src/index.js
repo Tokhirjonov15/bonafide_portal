@@ -258,14 +258,15 @@ async function loadStateData(env) {
     env.DB.prepare(`
       SELECT pid, COALESCE(floor,'') AS floor, COALESCE(expiry,'') AS expiry,
              SUM(CASE WHEN type='in' THEN qty ELSE -qty END) AS qty
-      FROM movements GROUP BY pid, COALESCE(floor,''), COALESCE(expiry,'')
+      FROM movements NOT INDEXED GROUP BY pid, COALESCE(floor,''), COALESCE(expiry,'')   -- NOT INDEXED: 인덱스를 훑고 표를 되짚어 읽는(2배) 계획을 피해 표를 한 번만 훑는다
     `).all()
   ]);
   return foldState(prods.results || [], groups.results || [], floorOfLoc);
 }
-/* 기록이 바뀌었는지 보는 값 — 1행만 읽는다 (2026-11-27). 같은 시각 입력도 잡도록 rowid 도 함께 */
+/* 기록이 바뀌었는지 보는 값 — 1행만 읽는다 (2026-11-27). 같은 시각 입력도 잡도록 rowid 도 함께.
+   MAX 를 한 쿼리에 두 개 쓰면 SQLite 가 최적화를 못 해 인덱스를 전부 훑는다 → 서브쿼리로 나눠 각각 끝 1행만 본다 */
 async function stateVersion(env) {
-  const r = await env.DB.prepare(`SELECT MAX(ts) AS t, MAX(rowid) AS r FROM movements`).first();
+  const r = await env.DB.prepare(`SELECT (SELECT MAX(ts) FROM movements) AS t, (SELECT MAX(rowid) FROM movements) AS r`).first();
   return ((r && r.t) || 0) + "." + ((r && r.r) || 0);
 }
 
