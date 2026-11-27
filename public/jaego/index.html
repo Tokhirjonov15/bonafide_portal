@@ -889,7 +889,7 @@ const API={
     const nt=res.headers.get("x-staff-refresh");
     if(nt){ localStorage.setItem("jaego_tok", nt); updateSessLeft(); }
     const out=await res.json().catch(()=>({error:"응답을 읽을 수 없습니다."}));
-    if(!res.ok) throw new Error(out.error||("오류 "+res.status));
+    if(!res.ok){ const e=new Error(out.error||("오류 "+res.status)); e.status=res.status; throw e; }
     return out;
   }
 };
@@ -952,12 +952,25 @@ function showErr(msg){
   if(msg) refreshIcons();
 }
 
+/* 자동 새로고침 (2026-11-27): 15초마다 /state/ping(1행)으로 바뀐 게 있는지만 보고, 달라졌거나 2분이 지났을 때만 전체를 읽는다 — D1 읽기량 절약 */
+let STATE_V="", STATE_AT=0, POLL_FALLBACK=false;
+async function poll(){
+  if(POLL_FALLBACK){ refresh(true); return; }
+  let v;
+  try{ v=(await API.call("/state/ping")).v; }
+  catch(e){
+    if(e&&e.status===404){ POLL_FALLBACK=true; refresh(true); }   // ping 이 없는 서버(서버가 아직 예전 것) → 예전처럼 전체 읽기
+    return;   // 그 밖의 오류(연결 끊김 등)는 조용히 넘기고 다음 주기에 다시
+  }
+  if(v!==STATE_V || Date.now()-STATE_AT>=120000) refresh(true);
+}
 async function refresh(silent){
   if(busy) return;
   busy=true;
   if(!silent) setConn("wait","불러오는 중…");
   try{
     const d=await API.call("/state");
+    STATE_V=d.v||""; STATE_AT=Date.now();   // 변경 확인(poll)의 기준
     /* 숨긴 품목(안 쓰는 품목)은 화면 전체에서 빼고 '숨긴 목록'에만 둔다 (2026-09-27) */
     HIDDEN=(d.products||[]).filter(p=>p.hidden); PRODUCTS=(d.products||[]).filter(p=>!p.hidden); LOTS=d.lots||[]; MOVEMENTS=d.movements||[]; ME=d.me||null;
     SUBS={}; PRODUCTS.forEach(p=>{ if(p.altOf) (SUBS[p.altOf]=SUBS[p.altOf]||[]).push(p); });
@@ -3371,7 +3384,7 @@ refresh();
 setInterval(()=>{
   if(document.hidden) return;
   if($("prodOvl").classList.contains("show")||$("mvOvl").classList.contains("show")||$("outOvl").classList.contains("show")||$("cntOvl").classList.contains("show")) return;
-  refresh(true);
+  poll();
 },15000);
 </script>
 <div class="ovl" id="hiddenOvl"><div class="modal">
