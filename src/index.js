@@ -2009,7 +2009,7 @@ async function handleApi(request, env, url, ident, ctx) {
       const grp = (((await env.DB.prepare(`SELECT * FROM movements WHERE pid=? AND memo LIKE ?`).bind(orig.pid, `층 이동 (%) · ${tm.tag}%`).all()).results) || [])
         .filter((r) => { const x = parseTransferMemo(r.memo); return x && x.tag === tm.tag; });
       const ids = grp.map((r) => r.id);
-      const done = await env.DB.prepare(`SELECT id FROM movements WHERE memo IN (${ids.map(() => "?").join(",")}) LIMIT 1`).bind(...ids.map((i) => `취소:${i}`)).first();
+      const done = await env.DB.prepare(`SELECT id FROM movements WHERE pid=? AND memo IN (${ids.map(() => "?").join(",")}) LIMIT 1`).bind(orig.pid, ...ids.map((i) => `취소:${i}`)).first();
       if (done) return json({ error: "이미 취소된 기록입니다." }, 400);
       const isAdm = !!(staff && staff.admin);
       if (!isAdm && !(orig.who === actor && Date.now() - (orig.ts || 0) <= 30 * 60 * 1000))
@@ -2022,18 +2022,18 @@ async function handleApi(request, env, url, ident, ctx) {
       /* 같은 묶음의 취소 기록 수 C 를 '차례표'로 쓴다 — 동시에 두 번 취소해도 한 쪽 묶음만 들어간다:
          더하는 쪽 i 번째 행은 C=i, 줄이는 쪽 j 번째 행은 C=(더하는 쪽 건수)+j 일 때만 */
       const claimed = ids.map((i) => `취소:${i}`);
-      const CLAIM = `(SELECT COUNT(*) FROM movements WHERE memo IN (${claimed.map(() => "?").join(",")})) = ?`;
+      const CLAIM = `(SELECT COUNT(*) FROM movements WHERE pid=? AND memo IN (${claimed.map(() => "?").join(",")})) = ?`;
       const GUARD_IN = `WHERE (SELECT COALESCE(SUM(CASE WHEN type='in' THEN qty ELSE -qty END),0) FROM movements WHERE pid=? AND COALESCE(NULLIF(floor,''), ?) = ?) >= ? AND ${CLAIM}`;
       const GUARD_OUT = `WHERE ${CLAIM}`;
       const row = (r, type) => [uid(), r.pid, type, r.qty, `취소:${r.id}`, actor, r.expiry || "", r.lot || "", now, r.floor || ""];
       const stmts = [
-        ...gOuts.map((r, i) => env.DB.prepare(`${INS} ${GUARD_IN}`).bind(...row(r, "in"), r.pid, locFloor, tm.to, need, ...claimed, i)),
-        ...gIns.map((r, j) => env.DB.prepare(`${INS} ${GUARD_OUT}`).bind(...row(r, "out"), ...claimed, gOuts.length + j)),
+        ...gOuts.map((r, i) => env.DB.prepare(`${INS} ${GUARD_IN}`).bind(...row(r, "in"), r.pid, locFloor, tm.to, need, orig.pid, ...claimed, i)),
+        ...gIns.map((r, j) => env.DB.prepare(`${INS} ${GUARD_OUT}`).bind(...row(r, "out"), orig.pid, ...claimed, gOuts.length + j)),
       ];
       const res = await env.DB.batch(stmts);
       const written = res.slice(0, gOuts.length).reduce((a, r) => a + ((r.meta && r.meta.changes) || 0), 0);
       if (gOuts.length && written === 0) {
-        const again = await env.DB.prepare(`SELECT id FROM movements WHERE memo IN (${claimed.map(() => "?").join(",")}) LIMIT 1`).bind(...claimed).first();
+        const again = await env.DB.prepare(`SELECT id FROM movements WHERE pid=? AND memo IN (${claimed.map(() => "?").join(",")}) LIMIT 1`).bind(orig.pid, ...claimed).first();
         if (again) return json({ error: "이미 취소된 기록입니다." }, 400);
         return json({ error: "도착 층 재고가 부족해 취소할 수 없습니다." }, 409);
       }

@@ -41,3 +41,22 @@ test("입출고 팝업은 그대로", () => {
   assert.ok(html.includes('id="mvOvl"') && html.includes('id="mvSave"'));
   assert.ok(html.includes("window.openMv=function(pid,type)"));
 });
+test("도착 층 선택지는 출발 층을 뺀 층만 (열 때·출발 변경 때)", () => {
+  const i = html.indexOf("window.moveFromChanged=function");
+  assert.ok(i > 0);
+  const s = html.slice(i, i + 600);
+  assert.ok(s.includes("FLOORS.filter(k=>k!==from)"));
+  assert.ok(/\$\("moveTo"\)\.innerHTML=rest\.map/.test(s));
+  assert.ok(s.includes("rest.includes(keep)?keep:(rest[0]||"));   // 유효하면 유지, 아니면 첫 번째
+  const j = html.indexOf("window.openMove=function");
+  const o = html.slice(j, i);
+  assert.ok(!/\$\("moveTo"\)\.innerHTML=opts/.test(o));          // 전체 층을 도착에 넣지 않는다
+  assert.ok(o.includes("moveFromChanged()"));
+});
+test("이동 기록 되돌리기 확인 문구에 짝 취소 안내, 일반 문구는 그대로", () => {
+  const i = html.indexOf("window.cancelMv=async function");
+  const s = html.slice(i, i + 700);
+  assert.ok(s.includes("/^층 이동 \\(/.test(m.memo||\"\")"));
+  assert.ok(s.includes("층 이동 — 출발·도착 두 기록이 함께 취소됩니다"));
+  assert.ok(s.includes("(반대 방향의 취소 기록이 추가됩니다)${"));
+});

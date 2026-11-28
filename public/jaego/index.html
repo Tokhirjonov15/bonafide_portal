@@ -1961,7 +1961,7 @@ window.toggleLots=function(id){ LOT_OPEN[id]=!LOT_OPEN[id]; render(); };
 /* 입출고 기록 되돌리기 — 원본은 남고 반대 방향 '취소' 기록이 생깁니다 */
 window.cancelMv=async function(id){
   const m=MOVEMENTS.find(x=>x.id===id); if(!m) return;
-  if(!confirm(`이 기록을 되돌릴까요?\n${m.type==="in"?"입고":"출고"} ${m.qty} · ${m.pname||""}\n(반대 방향의 취소 기록이 추가됩니다)`)) return;
+  if(!confirm(`이 기록을 되돌릴까요?\n${m.type==="in"?"입고":"출고"} ${m.qty} · ${m.pname||""}\n(반대 방향의 취소 기록이 추가됩니다)${/^층 이동 \(/.test(m.memo||"")?"\n층 이동 — 출발·도착 두 기록이 함께 취소됩니다":""}`)) return;
   try{ await API.call("/movement/cancel",{id}); await refresh(true); }
   catch(e){ alert(e.message); }
 };
@@ -3263,10 +3263,9 @@ window.openMove=function(pid){
   movePid=pid; moveBs=boxSizeOf(p);
   $("moveTitle").innerHTML='<i data-lucide="arrow-left-right"></i> 층 이동 · '+esc(p.name);
   $("moveNow").textContent="현재: "+FLOORS.map(k=>k+" "+floorQty(p,k)).join(" · ");
-  const opts=FLOORS.map(k=>`<option value="${k}">${k}</option>`).join("");
-  $("moveFrom").innerHTML=opts; $("moveTo").innerHTML=opts;
+  $("moveFrom").innerHTML=FLOORS.map(k=>`<option value="${k}">${k}</option>`).join("");
   $("moveFrom").value=FLOORS.reduce((b,k)=>floorQty(p,k)>floorQty(p,b)?k:b,FLOORS[0]);   // 재고가 가장 많은 층
-  $("moveTo").value=FLOORS.find(k=>k!==$("moveFrom").value)||"";
+  $("moveTo").innerHTML="";
   $("moveUnitRow").style.display=moveBs>1?"flex":"none";
   $("moveQty").value=1; $("moveMemo").value="";
   setMoveUnit(moveBs>1?"box":"ea");
@@ -3274,7 +3273,9 @@ window.openMove=function(pid){
   $("moveOvl").classList.add("show"); refreshIcons(); $("moveQty").focus(); $("moveQty").select();
 };
 window.moveFromChanged=function(){
-  if($("moveTo").value===$("moveFrom").value) $("moveTo").value=FLOORS.find(k=>k!==$("moveFrom").value)||"";
+  const from=$("moveFrom").value, keep=$("moveTo").value, rest=FLOORS.filter(k=>k!==from);   // 도착은 출발과 다른 층만
+  $("moveTo").innerHTML=rest.map(k=>`<option value="${k}">${k}</option>`).join("");
+  $("moveTo").value=rest.includes(keep)?keep:(rest[0]||"");
   moveHint();
 };
 window.setMoveUnit=function(u){
