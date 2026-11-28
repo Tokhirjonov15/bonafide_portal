@@ -8760,8 +8760,10 @@ const WB_LIST_SEC=50, WB_BAN_SEC=10;
 /* 원장님 사진·전공 (2026-10-26 받은 사진). 사진을 바꾸면 img/doc/ 파일만 바꾼다. 새 원장님은 여기에 한 줄 — 없으면 이름 첫 글자 + '정형외과 전문의' */
 const DOC_PHOTO={'김현우':{f:'kimhw.jpg',pos:'64% 30%',spec:'정형외과 전문의'},'정상민':{f:'jungsm.jpg',pos:'74% 25%',spec:'마취통증의학과 전문의'},
   '백민철':{f:'baekmc.jpg',pos:'78% 22%',spec:'재활의학과 전문의'},'박초롱':{f:'parkcr.jpg',pos:'72% 25%',spec:'마취통증의학과 전문의'},
-  '김면':{f:'km.jpg',pos:'54% 22%',spec:'신경외과 전문의'}};
+  '김면':{f:'km.jpg',pos:'54% 22%',spec:'신경과 전문의'}};
 let WB_DOCS=null,WB_DOCS_AT=0,WB_PHASE='list',WB_AT=0;
+/* 검사실 보기에 환자가 한 명도 없는지(renderWaitScreen 이 정함). 없으면 배너를 계속 띄우고(WB_HOLD), 환자가 생기면 목록 50초 ↔ 배너 10초로 돌아간다 (2026-11-28 요청) */
+let WB_EMPTY=false,WB_HOLD=false,WB_HOLD_KEY='';
 function waitBannerOn(){try{return localStorage.getItem('dsWaitBanner')!=='0';}catch(e){return true;}}
 window.setWaitBanner=on=>{try{localStorage.setItem('dsWaitBanner',on?'1':'0');}catch(e){}if(!on)wbShow(false);WB_PHASE='list';WB_AT=Date.now();};
 function wbExamView(){return (waitRooms||[]).some(r=>!!waitViewOf(r));}
@@ -8784,7 +8786,18 @@ function wbShow(on){const el=document.getElementById('waitBanner');if(!el)return
 let WB_BUSY=false;
 async function wbTick(){
   {const c=document.getElementById('waitBannerChk');if(c&&c.checked!==waitBannerOn())c.checked=waitBannerOn();}   // 설정 칸 체크 표시를 저장값과 맞춤
-  if(!waitOpen||!waitBannerOn()||!wbExamView()){if(WB_PHASE!=='list'){WB_PHASE='list';wbShow(false);}WB_AT=Date.now();return;}
+  if(!waitOpen||!waitBannerOn()||!wbExamView()){if(WB_PHASE!=='list'){WB_PHASE='list';wbShow(false);}WB_HOLD=false;WB_AT=Date.now();return;}
+  /* 환자가 없으면 배너를 계속 띄운다. 환자가 생기면 배너를 내리고 목록부터 50초 → 배너 10초 번갈아 */
+  if(WB_EMPTY){
+    if(WB_BUSY)return;WB_BUSY=true;
+    try{const L=await wbLoadDocs();const key=L.join('|');
+      if(L.length&&WB_EMPTY){const b=document.getElementById('waitBanner');
+        if(b&&(WB_HOLD_KEY!==key||WB_PHASE!=='banner')){b.innerHTML=wbHtml(L);WB_HOLD_KEY=key;}   // 명단이 같으면 다시 그리지 않는다(사진 깜박임 방지)
+        WB_PHASE='banner';WB_HOLD=true;wbShow(true);}
+      else if(WB_HOLD&&!L.length){WB_HOLD=false;WB_PHASE='list';wbShow(false);}}   // 근무표가 비면 배너를 내린다
+    finally{WB_BUSY=false;WB_AT=Date.now();}
+    return;}
+  if(WB_HOLD){WB_HOLD=false;WB_PHASE='list';wbShow(false);WB_AT=Date.now();return;}   // 환자가 생겼다 → 목록부터
   if(!WB_AT)WB_AT=Date.now();const el=(Date.now()-WB_AT)/1000;
   if(WB_PHASE==='list'&&el>=WB_LIST_SEC&&!WB_BUSY){WB_BUSY=true;
     try{const L=await wbLoadDocs();if(L.length){const b=document.getElementById('waitBanner');if(b)b.innerHTML=wbHtml(L);WB_PHASE='banner';wbShow(true);}}
@@ -8923,6 +8936,7 @@ function renderWaitScreen(){
   const roomCnt=k=>{if(sheetGroupOf(k))return 1;const vc=waitViewCol(k);const rooms=vc?vc.rooms:[k];
     return data.filter(p=>inRooms(p,rooms)).length;};
   const allEmpty=showRs.length>0&&showRs.every(k=>roomCnt(k)===0);
+  {const ev=rs.filter(k=>!!waitViewCol(k));WB_EMPTY=ev.length>0&&ev.every(k=>roomCnt(k)===0);}   // 주사팀 배너용: 검사실 보기의 세 칸이 모두 비었는가
   const idleHard=false; /* 검사실 보기의 '그림만' 빈 화면은 없앴다(2026-11-05 — 세 칸 고정) */                      // 검사실 보기: 그림만(제목·시계·띠 숨김 — 2026-09-15 지시)
   waitIdleSoft=!hadView&&allEmpty&&waitIdleList().length>0;       // 일반 방이 비었을 때: 그림을 돌리되 제목·시계·하단 안내 띠는 그대로
   waitIdle=idleHard||waitIdleSoft;applyWaitBg();
