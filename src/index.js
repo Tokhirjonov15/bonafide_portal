@@ -17,6 +17,7 @@ import { resetPlan } from "./stock-reset.js";
 import { foldState } from "./state-fold.js";
 import { buildDgamtUrl, parseDgamtXml, itemWarning, safeMessage, createCache, friendlyMessage } from "./hira.js";
 import { normCountQty, adjustment, summarize, planOut, floorTotal } from "./stocktake.js";
+import { normTransfer, newTransferTag, transferMemo, transferPairs } from "./transfer.js";
 
 let schemaReady = false;
 
@@ -1956,6 +1957,36 @@ async function handleApi(request, env, url, ident, ctx) {
       await notifyOrderCross(env, ctx, gid, prev, prev - inQty);
     }
     return json({ ok: true, took, boxIn, stock: await currentStock(env, pid) });
+  }
+
+  /* 층 간 이동 (2026-11-28): 출발 층 출고 + 도착 층 입고 짝 기록을 한 번의 묶음으로 넣는다.
+     동시에 두 번 옮겨도 출발 층이 마이너스가 되지 않도록 INSERT … SELECT … WHERE 보호 조건을 단다:
+     ① 도착 층 입고(먼저) — "지금 출발 층 재고 ≥ qty" (입고는 출발 층 재고를 바꾸지 않아 모든 입고가 같은 결과)
+     ② 출발 층 출고(나중) — "이 묶음표의 입고 기록 수 = 계획 건수" → 부족하면 입고·출고 모두 0건 */
+  if (path === "/movement/transfer" && method === "POST") {
+    const t = normTransfer(body, FLOORS);
+    if (t.error) return json({ error: t.error }, 400);
+    const prod = await env.DB.prepare(`SELECT loc FROM products WHERE id=?`).bind(t.pid).first();
+    if (!prod) return json({ error: "품목을 찾을 수 없습니다." }, 404);
+    const fs = await floorStockOf(env, t.pid, t.from);
+    if (fs.unassigned !== 0) return json({ error: "층을 알 수 없는 재고가 있어 이동할 수 없습니다. 품목 수정에서 위치(층)를 지정해 주세요." }, 409);
+    const lack = () => json({ error: "출발 층 재고가 부족합니다. (다른 곳에서 먼저 이동했을 수 있습니다)" }, 409);
+    if (fs.sys < t.qty) return lack();
+    const lots = ((await env.DB.prepare(`SELECT expiry, SUM(CASE WHEN type='in' THEN qty ELSE -qty END) AS qty FROM movements WHERE pid = ? AND expiry <> '' GROUP BY expiry HAVING qty > 0 ORDER BY expiry`).bind(t.pid).all()).results) || [];
+    const { ins, outs } = transferPairs(planOut(lots, t.qty), t.from, t.to);
+    const tag = newTransferTag(), memo = transferMemo(t.from, t.to, tag, t.memo), now = Date.now(), locFloor = floorOfLoc(prod.loc);
+    const INS = `INSERT INTO movements (id,pid,type,qty,memo,who,expiry,lot,ts,floor) SELECT ?,?,?,?,?,?,?,'',?,?`;
+    const GUARD_IN = `WHERE (SELECT COALESCE(SUM(CASE WHEN type='in' THEN qty ELSE -qty END),0) FROM movements WHERE pid=? AND COALESCE(NULLIF(floor,''), ?) = ?) >= ?`;
+    const GUARD_OUT = `WHERE (SELECT COUNT(*) FROM movements WHERE pid=? AND type='in' AND memo=?) = ?`;
+    const stmts = [
+      ...ins.map((r) => env.DB.prepare(`${INS} ${GUARD_IN}`).bind(uid(), t.pid, "in", r.qty, memo, actor, r.expiry, now, r.floor, t.pid, locFloor, t.from, t.qty)),
+      ...outs.map((r) => env.DB.prepare(`${INS} ${GUARD_OUT}`).bind(uid(), t.pid, "out", r.qty, memo, actor, r.expiry, now, r.floor, t.pid, memo, ins.length)),
+    ];
+    const res = await env.DB.batch(stmts);
+    const written = res.slice(0, ins.length).reduce((a, r) => a + ((r.meta && r.meta.changes) || 0), 0);
+    if (written === 0) return lack();
+    const p = (await attachFloors(env, [{ id: t.pid, loc: prod.loc }]))[0];
+    return json({ ok: true, stock: await currentStock(env, t.pid), floors: p.floors });
   }
 
   /* 입출고 취소(되돌리기): 원본은 지우지 않고 반대 방향의 '취소' 기록을 만든다 — 감사 이력 보존 */
