@@ -17,7 +17,7 @@ import { resetPlan } from "./stock-reset.js";
 import { foldState } from "./state-fold.js";
 import { buildDgamtUrl, parseDgamtXml, itemWarning, safeMessage, createCache, friendlyMessage } from "./hira.js";
 import { normCountQty, adjustment, summarize, planOut, floorTotal } from "./stocktake.js";
-import { normTransfer, newTransferTag, transferMemo, transferPairs } from "./transfer.js";
+import { normTransfer, newTransferTag, transferMemo, transferPairs, parseTransferMemo, NOT_TRANSFER_SQL } from "./transfer.js";
 
 let schemaReady = false;
 
@@ -298,6 +298,14 @@ async function attachFloors(env, products) {
   }
   for (const p of products) for (const k of Object.keys(p.floors)) if (!p.floors[k]) delete p.floors[k];
   return products;
+}
+/* 한 품목만의 {층: 수량} — attachFloors 와 같은 규칙인데 이 품목 기록만 읽는다 */
+async function floorsOfProduct(env, pid, loc) {
+  const { results } = await env.DB.prepare(`SELECT COALESCE(floor,'') AS floor, SUM(CASE WHEN type='in' THEN qty ELSE -qty END) AS qty FROM movements WHERE pid=? GROUP BY COALESCE(floor,'')`).bind(pid).all();
+  const floors = {};
+  for (const r of results || []) { const k = r.floor || floorOfLoc(loc); floors[k] = (floors[k] || 0) + (r.qty || 0); }
+  for (const k of Object.keys(floors)) if (!floors[k]) delete floors[k];
+  return floors;
 }
 /* 본 품목 + 대체 품목 재고 합 (발주 판단용, 2026-10-06) */
 async function groupStock(env, gid) {
@@ -1985,8 +1993,7 @@ async function handleApi(request, env, url, ident, ctx) {
     const res = await env.DB.batch(stmts);
     const written = res.slice(0, ins.length).reduce((a, r) => a + ((r.meta && r.meta.changes) || 0), 0);
     if (written === 0) return lack();
-    const p = (await attachFloors(env, [{ id: t.pid, loc: prod.loc }]))[0];
-    return json({ ok: true, stock: await currentStock(env, t.pid), floors: p.floors });
+    return json({ ok: true, stock: await currentStock(env, t.pid), floors: await floorsOfProduct(env, t.pid, prod.loc) });
   }
 
   /* 입출고 취소(되돌리기): 원본은 지우지 않고 반대 방향의 '취소' 기록을 만든다 — 감사 이력 보존 */
@@ -1996,7 +2003,35 @@ async function handleApi(request, env, url, ident, ctx) {
     const orig = await env.DB.prepare(`SELECT * FROM movements WHERE id=?`).bind(mid).first();
     if (!orig) return json({ error: "기록을 찾을 수 없습니다." }, 404);
     if ((orig.memo || "").startsWith("취소:")) return json({ error: "취소 기록은 다시 취소할 수 없습니다." }, 400);
-    const dup = await env.DB.prepare(`SELECT id FROM movements WHERE memo LIKE ?`).bind(`취소:${mid}%`).first();
+    const tm = parseTransferMemo(orig.memo);
+    if (tm) {
+      /* 층 이동 기록 — 같은 묶음표의 모든 기록을 역방향 이동으로 함께 취소 (보호 조건 방식은 /movement/transfer 와 같다) */
+      const grp = (((await env.DB.prepare(`SELECT * FROM movements WHERE pid=? AND memo LIKE ?`).bind(orig.pid, `층 이동 (%) · ${tm.tag}%`).all()).results) || [])
+        .filter((r) => { const x = parseTransferMemo(r.memo); return x && x.tag === tm.tag; });
+      const ids = grp.map((r) => r.id);
+      const done = await env.DB.prepare(`SELECT id FROM movements WHERE memo IN (${ids.map(() => "?").join(",")}) LIMIT 1`).bind(...ids.map((i) => `취소:${i}`)).first();
+      if (done) return json({ error: "이미 취소된 기록입니다." }, 400);
+      const isAdm = !!(staff && staff.admin);
+      if (!isAdm && !(orig.who === actor && Date.now() - (orig.ts || 0) <= 30 * 60 * 1000))
+        return json({ error: "본인 기록은 30분 이내에만 취소할 수 있습니다. (그 외는 관리자에게 요청하세요)" }, 403);
+      const prod = await env.DB.prepare(`SELECT loc FROM products WHERE id=?`).bind(orig.pid).first();
+      const locFloor = floorOfLoc(prod && prod.loc);
+      const gIns = grp.filter((r) => r.type === "in"), gOuts = grp.filter((r) => r.type === "out");   // 원래 입고(도착 층)·출고(출발 층)
+      const need = gIns.reduce((a, r) => a + (r.qty || 0), 0), now = Date.now();
+      const INS = `INSERT INTO movements (id,pid,type,qty,memo,who,expiry,lot,ts,floor) SELECT ?,?,?,?,?,?,?,?,?,?`;
+      const GUARD_IN = `WHERE (SELECT COALESCE(SUM(CASE WHEN type='in' THEN qty ELSE -qty END),0) FROM movements WHERE pid=? AND COALESCE(NULLIF(floor,''), ?) = ?) >= ?`;
+      const GUARD_OUT = `WHERE (SELECT COUNT(*) FROM movements WHERE pid=? AND type='in' AND memo IN (${gOuts.map(() => "?").join(",")})) = ?`;
+      const row = (r, type) => [uid(), r.pid, type, r.qty, `취소:${r.id}`, actor, r.expiry || "", r.lot || "", now, r.floor || ""];
+      const stmts = [
+        ...gOuts.map((r) => env.DB.prepare(`${INS} ${GUARD_IN}`).bind(...row(r, "in"), r.pid, locFloor, tm.to, need)),
+        ...gIns.map((r) => env.DB.prepare(`${INS} ${GUARD_OUT}`).bind(...row(r, "out"), r.pid, ...gOuts.map((o) => `취소:${o.id}`), gOuts.length)),
+      ];
+      const res = await env.DB.batch(stmts);
+      const written = res.slice(0, gOuts.length).reduce((a, r) => a + ((r.meta && r.meta.changes) || 0), 0);
+      if (gOuts.length && written === 0) return json({ error: "도착 층 재고가 부족해 취소할 수 없습니다." }, 409);
+      return json({ ok: true, stock: await currentStock(env, orig.pid) });
+    }
+    const dup =await env.DB.prepare(`SELECT id FROM movements WHERE memo LIKE ?`).bind(`취소:${mid}%`).first();
     if (dup) return json({ error: "이미 취소된 기록입니다." }, 400);
     const isAdm = !!(staff && staff.admin);
     const fresh = Date.now() - (orig.ts || 0) <= 30 * 60 * 1000;
@@ -2358,13 +2393,13 @@ async function handleApi(request, env, url, ident, ctx) {
                SUM(CASE WHEN m.type='out' THEN m.qty ELSE 0 END) AS out_qty,
                SUM(CASE WHEN m.type='in'  THEN m.qty * COALESCE(p.price,0) ELSE 0 END) AS in_cost
         FROM movements m LEFT JOIN products p ON p.id = m.pid
-        WHERE m.ts >= ?
+        WHERE m.ts >= ? AND ${NOT_TRANSFER_SQL}
         GROUP BY ym ORDER BY ym
       `).bind(cutoff).all(),
       env.DB.prepare(`
         SELECT p.name, p.unit, SUM(m.qty) AS q
         FROM movements m JOIN products p ON p.id = m.pid
-        WHERE m.type='out' AND m.ts >= ?
+        WHERE m.type='out' AND m.ts >= ? AND ${NOT_TRANSFER_SQL}
         GROUP BY p.id ORDER BY q DESC LIMIT 15
       `).bind(cutoff).all(),
       env.DB.prepare(`
@@ -2372,7 +2407,7 @@ async function handleApi(request, env, url, ident, ctx) {
                COALESCE(p.price,0) AS price,
                COALESCE(NULLIF(p.vendor,''),'미지정') AS vendor
         FROM movements m JOIN products p ON p.id = m.pid
-        WHERE m.type='in' AND m.ts >= ?
+        WHERE m.type='in' AND m.ts >= ? AND ${NOT_TRANSFER_SQL}
         ORDER BY m.ts DESC LIMIT 2000
       `).bind(cutoff).all()
     ]);
