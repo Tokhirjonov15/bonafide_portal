@@ -6217,6 +6217,7 @@ async function runSelfTest(){
      {const L=[{cod:'LA359',amt:'267750',ins:'0'},{cod:'AL801',amt:'220',ins:'0'},{cod:'AA254',amt:'13370',ins:'0'}],L0=L.filter(x=>x.cod!=='AL801');   // 의료급여 정액 = OcmFreRsn + AL (2026-11-14 강원종 33482)
       ok('예상 본인부담액: 의료급여 1·2종은 비트 OcmFreRsn Y 면 1,000원, N + AL(원내 주사·약)이면 1,500원, N 인데 AL 없으면 1,000원, 모르면 예전 규칙',
         ownCalc(L,'보호1종',69,{_fre:'N'})===1500&&ownCalc(L,'보호1종',69,{_fre:'Y'})===1000&&ownCalc(L,'보호2종',50,{_fre:'N'})===1500&&ownCalc(L0,'보호2종',50,{_fre:'N'})===1000&&ownCalc(L,'보호1종',69,{})===1000);}
+     ok('예상 본인부담액: 기타코드는 줄마다 10원 절사 — 이지선 20,390·조종민 105,260·김세영 92,820',[ownCalc([{amt:'7000',ins:'2'},{amt:'30520',ins:'0'},{amt:'5370',ins:'9'}],'국민건강보험',26,{'9':0.8}),ownCalc([{amt:'14000',ins:'2'},{amt:'175600',ins:'0'},{amt:'48330',ins:'9'}],'국민건강보험',54,{'9':0.8}),ownCalc([{amt:'51500',ins:'2'},{amt:'78980',ins:'0'},{amt:'510',ins:'3'},{amt:'1440',ins:'3'},{amt:'4490',ins:'3'},{amt:'6710',ins:'3'},{amt:'5370',ins:'9'},{amt:'351',ins:'9'}],'국민건강보험',23,{'9':0.8})].join()==='20390,105260,92820');
      ok('예상 본인부담액: 급여 도수치료(코드 F) 95%·10원 절사 — 고영수 32140 130,950원',ownCalc([{amt:'89000',ins:'2'},{amt:'43850',ins:'F'},{amt:'296000',ins:'0'}],'국민건강보험',30,{})===89000+41650+88800,String(ownCalc([{amt:'89000',ins:'2'},{amt:'43850',ins:'F'},{amt:'296000',ins:'0'}],'국민건강보험',30,{})));
      {const L=[{cod:'cryo10',amt:'140000',ins:'2'},{cod:'LA347',amt:'50000',ins:'0'},{cod:'AL801',amt:'220',ins:'0'},{cod:'MM080',amt:'13150',ins:'3'}];
       ok('예상 본인부담액: 의료급여도 100/100(코드 3)은 정액과 따로 전액 — 문진수 32350 154,150원',ownCalc(L,'보호2종',45,{_fre:'Y'})===154150&&ownCalc(L,'보호2종',45,{})===154150&&ownCalc(L,'보호1종',45,{_fre:'N'})===154650&&ownCalc(L,'보호2종',45,{_fre:'Y',_m3:0})===141000,String(ownCalc(L,'보호2종',45,{_fre:'Y'})));}
@@ -15488,7 +15489,7 @@ function ownCalc(lines,ins,ageN,rates){const r=ownParts(lines,ins,ageN,rates);re
 /* 계산 내역 — 설치 상태 창의 '예상과 다른 환자' 줄에 그대로 보여 준다 (2026-11-03 신연우 33626: 100원 차이 원인을 보려고) */
 function ownParts(lines,ins,ageN,rates){const n=x=>Number(String(x.amt==null?'':x.amt).replace(/[^\d.-]/g,''))||0;
   if(!lines||!lines.length)return null;const k=String(ins||'').replace(/\s+/g,'');
-  let non=0,g0=0,oth=0,o3=0;lines.forEach(x=>{const c=String(x.ins==null?'':x.ins).trim(),a=n(x);if(c==='3')o3+=a;if(c==='2')non+=a;else if(c===''||c==='0')g0+=a;else if(c==='F'){const r=rates&&rates.F!=null?rates.F:OWN_RATE_DEF.F;oth+=Math.floor(a*r/10+1e-6)*10;}else oth+=a*(rates&&rates[c]!=null?rates[c]:OWN_RATE_DEF[c]!=null?OWN_RATE_DEF[c]:0.3);});
+  let non=0,g0=0,oth=0,o3=0;lines.forEach(x=>{const c=String(x.ins==null?'':x.ins).trim(),a=n(x);if(c==='3')o3+=a;if(c==='2')non+=a;else if(c===''||c==='0')g0+=a;else oth+=Math.floor(a*(rates&&rates[c]!=null?rates[c]:OWN_RATE_DEF[c]!=null?OWN_RATE_DEF[c]:0.3)/10+1e-6)*10;});   // 기타코드(3·9·F…)는 줄마다 10원 미만 절사 (2026-11-28 이지선 34053 메디폼5 5,370×80%=4,296 → 비트 4,290 · 조종민·김세영도)
   /* 급여 총액은 10원 미만을 버린 뒤 부담률을 곱한다 (2026-11-03 신연우 33626·이희영 16093: 56,334.5 → 56,330 ×30% = 16,899 → 16,800, 비트와 100원 차이였다) */
   g0=Math.floor(g0/10+1e-6)*10;
   /* 100/100(코드 3 — 같은 날 시술과 함께 받는 물리치료 등)은 의료급여도 정액과 따로 전액 본인부담
@@ -15516,7 +15517,7 @@ function ownParts(lines,ins,ageN,rates){const n=x=>Number(String(x.amt==null?'':
    의료급여(정액)·65세 이상 1.5만 이하(정액)는 줄로 나눌 수 없어 null. 급여 줄은 10원 미만 버림 — 줄 합은 위 본인부담액과 몇십~몇백 원 다를 수 있다 */
 function ownLineAmt(x,ins,ageN,g0tot){const a=Number(String(x&&x.amt==null?'':x.amt).replace(/[^\d.-]/g,''))||0;if(!a)return 0;const c=String(x.ins==null?'':x.ins).trim(),k=String(ins||'').replace(/\s+/g,'');
   if(c==='2')return Math.round(a);
-  if(c!==''&&c!=='0'){const r=OWN_RATES&&OWN_RATES[c]!=null?OWN_RATES[c]:OWN_RATE_DEF[c]!=null?OWN_RATE_DEF[c]:0.3;return c==='F'?Math.floor(a*r/10+1e-6)*10:Math.floor(a*r+1e-6);}
+  if(c!==''&&c!=='0'){const r=OWN_RATES&&OWN_RATES[c]!=null?OWN_RATES[c]:OWN_RATE_DEF[c]!=null?OWN_RATE_DEF[c]:0.3;return Math.floor(a*r/10+1e-6)*10;}
   if(/일반/.test(k))return Math.round(a);if(/자보|자동차|산재|공상/.test(k))return 0;if(/보호|의료급여|[12]종/.test(k))return null;
   let r=0.3;if(ageN!=null&&ageN>=65){const t=g0tot||0;if(t<=15000)return null;r=t<=20000?0.1:t<=25000?0.2:0.3;}else if(ageN!=null&&ageN<6)r=0.21;
   return Math.floor(a*r/10+1e-6)*10;}
