@@ -14324,6 +14324,7 @@ function consentBitAmounts(p){
     if(i>=0){byItem[i]+=amt;used.add(j);}});
   /* 물리치료(기본물리치료·물리치료 처방, 비트 급여구분 3 = 간섭파 등)는 비급여로 설명하지 않는다 — 비급여 줄에서 뺀다 (2026-11-09 요청) */
   const isPt=ln=>{const c=String(ln.ins||'').trim(),cod=String(ln.cod||'').trim(),nam=String(ln.nam||'').trim();if(c==='3')return true;
+    if(/도수s*치료/.test(nam)&&!/자동차/.test(nam))return true;   // 급여 도수치료([1일당]·의원)도 비급여 동의서 항목에서 뺀다 (2026-11-28 요청: 고영수 1996-04-04 동의서에 '도수치료 [1일당] 43,850원'이 비급여로 잡힘)
     return ROUTE_RX_RULES.some(r=>(r.room==='기본물리치료'||r.room==='물리치료')&&rxRuleHit(r,cod,nam));};
   const lines=pay.map((ln,j)=>Object.assign({j},ln)).filter(ln=>String(ln.ins||'').trim()!=='0'&&(Number(ln.amt)||0)>0&&!isPt(ln));   // 비급여 줄(급여 '0' 이 아닌 것) — 비트 수납 비급여 합계
   return {byItem,used,lines,has:pay.length>0};
