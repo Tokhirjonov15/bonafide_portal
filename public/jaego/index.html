@@ -692,6 +692,25 @@
   </div>
 </div></div>
 
+<!-- 층 이동 (2026-11-28): 한 품목의 재고를 한 층에서 다른 층으로 -->
+<div class="ovl" id="moveOvl"><div class="modal">
+  <h2 id="moveTitle">층 이동</h2>
+  <p class="muted" id="moveNow"></p>
+  <label>출발 층</label><select id="moveFrom" class="fsel" style="width:100%" onchange="moveFromChanged()"></select>
+  <label>도착 층</label><select id="moveTo" class="fsel" style="width:100%"></select>
+  <div id="moveUnitRow" style="display:none; gap:6px; margin:6px 0">
+    <button type="button" class="btn small ghost" id="moveUnitEa" onclick="setMoveUnit('ea')">개수</button>
+    <button type="button" class="btn small ghost" id="moveUnitBox" onclick="setMoveUnit('box')">박스</button>
+  </div>
+  <label id="moveQtyLabel">수량</label><input id="moveQty" type="number" min="1" value="1" class="qbig" oninput="moveHint()">
+  <p class="muted" id="moveHintTx" style="margin:2px 0 6px"></p>
+  <label>메모 (선택)</label><input id="moveMemo" placeholder="예) 4층 진료실 보충">
+  <div class="mbtns">
+    <button class="btn ghost" id="moveCancel">취소</button>
+    <button class="btn" id="moveSave">확인</button>
+  </div>
+</div></div>
+
 <!-- 스캔 출고: 박스/개수 → 수량 (2026-10-16 요청 — 여러 개를 한 번에 출고) -->
 <!-- 급여정보 조회 결과 (2026-11-26): 수정창 위에 겹쳐 뜨고, 선택하면 급여코드가 채워진다 -->
 <div class="ovl" id="benefitOvl"><div class="modal wide">
@@ -1293,6 +1312,7 @@ function render(){
                 <button class="btn small in"  onclick="openMv('${p.id}','in')"><i data-lucide="plus"></i></button>
                 <button class="btn small out" onclick="openMv('${p.id}','out')"><i data-lucide="minus"></i></button>
               </div>
+              <button class="btn small ghost" title="층 이동" onclick="openMove('${p.id}')"><i data-lucide="arrow-left-right"></i></button>
               <button class="btn small ghost" title="품목 수정" onclick="openProd('${p.id}')"><i data-lucide="pencil"></i></button>
               ${ADM?`<button class="btn small ghost hidebtn" title="안 쓰는 품목 — 재고 현황·발주에서 숨기기" onclick="event.stopPropagation();hideProduct('${p.id}',true)"><i data-lucide="eye-off"></i></button>`:""}
             </div>
@@ -1957,7 +1977,7 @@ function altRowsHtml(p, ADM){
       <td class="qty">${x.stock} <span class="muted">${esc(x.unit||p.unit||"")}</span></td>
       <td class="hidem"></td><td class="hidem"></td><td class="hidem"></td>
       <td class="muted" style="white-space:nowrap">${esc((lotsOf(x.id)[0]||{}).expiry||"—")}</td>
-      <td><div style="display:flex;gap:4px;align-items:center"><button class="btn small in" onclick="openMv('${x.id}','in')"><i data-lucide="plus"></i></button><button class="btn small out" onclick="openMv('${x.id}','out')"><i data-lucide="minus"></i></button></div></td></tr>`).join("");
+      <td><div style="display:flex;gap:4px;align-items:center"><button class="btn small in" onclick="openMv('${x.id}','in')"><i data-lucide="plus"></i></button><button class="btn small out" onclick="openMv('${x.id}','out')"><i data-lucide="minus"></i></button><button class="btn small ghost" title="층 이동" onclick="openMove('${x.id}')"><i data-lucide="arrow-left-right"></i></button></div></td></tr>`).join("");
   const have=new Set(subs.map(x=>String(x.name||"").trim()));
   const textOnly=altNames(p).filter(n=>!have.has(n)).map(n=>`<tr class="altrow"><td colspan="${cols}"><span class="altname">↳ 대체: ${esc(n)}</span> <span style="font-size:11px">(재고 미입력 — 품목 수정에서 넣을 수 있어요)</span></td></tr>`).join("");
   return linked+textOnly;
@@ -3235,6 +3255,60 @@ $("mvSave").onclick=async()=>{
   finally{ $("mvSave").disabled=false; }
 };
 $("mvQty").addEventListener("keydown",e=>{ if(e.key==="Enter") $("mvSave").click(); });
+
+/* ---------- 층 이동 (2026-11-28) ---------- */
+let movePid=null, moveUnit="ea", moveBs=0;
+window.openMove=function(pid){
+  const p=PRODUCTS.find(x=>x.id===pid); if(!p) return;
+  movePid=pid; moveBs=boxSizeOf(p);
+  $("moveTitle").innerHTML='<i data-lucide="arrow-left-right"></i> 층 이동 · '+esc(p.name);
+  $("moveNow").textContent="현재: "+FLOORS.map(k=>k+" "+floorQty(p,k)).join(" · ");
+  const opts=FLOORS.map(k=>`<option value="${k}">${k}</option>`).join("");
+  $("moveFrom").innerHTML=opts; $("moveTo").innerHTML=opts;
+  $("moveFrom").value=FLOORS.reduce((b,k)=>floorQty(p,k)>floorQty(p,b)?k:b,FLOORS[0]);   // 재고가 가장 많은 층
+  $("moveTo").value=FLOORS.find(k=>k!==$("moveFrom").value)||"";
+  $("moveUnitRow").style.display=moveBs>1?"flex":"none";
+  $("moveQty").value=1; $("moveMemo").value="";
+  setMoveUnit(moveBs>1?"box":"ea");
+  moveFromChanged();
+  $("moveOvl").classList.add("show"); refreshIcons(); $("moveQty").focus(); $("moveQty").select();
+};
+window.moveFromChanged=function(){
+  if($("moveTo").value===$("moveFrom").value) $("moveTo").value=FLOORS.find(k=>k!==$("moveFrom").value)||"";
+  moveHint();
+};
+window.setMoveUnit=function(u){
+  moveUnit=(u==="box"&&moveBs>1)?"box":"ea";
+  $("moveUnitEa").classList.toggle("ghost",moveUnit!=="ea");
+  $("moveUnitBox").classList.toggle("ghost",moveUnit!=="box");
+  $("moveUnitBox").textContent=moveBs>1?`박스 (1박스=${moveBs}개)`:"박스";
+  $("moveQtyLabel").textContent=moveUnit==="box"?"수량 (박스)":"수량 (개)";
+  moveHint();
+};
+window.moveHint=function(){
+  const p=PRODUCTS.find(x=>x.id===movePid); if(!p) return;
+  const q=+$("moveQty").value||0;
+  $("moveHintTx").textContent=`출발 층 재고 ${floorQty(p,$("moveFrom").value)}개`
+    +(moveUnit==="box"&&moveBs>1&&q>0?` · ${q}박스 = ${q*moveBs}개 이동`:"");
+};
+$("moveCancel").onclick=()=>{ $("moveOvl").classList.remove("show"); focusScan(); };
+$("moveSave").onclick=async()=>{
+  const p=PRODUCTS.find(x=>x.id===movePid); if(!p) return;
+  const from=$("moveFrom").value, to=$("moveTo").value;
+  const q=+$("moveQty").value||0;
+  const qty=(moveUnit==="box"&&moveBs>1)?q*moveBs:q;   // 개수로 환산
+  if(!from||!to||from===to){ alert("출발 층과 도착 층이 같습니다. 다른 층을 고르세요."); return; }
+  if(!(q>0)){ alert("수량을 확인하세요."); return; }
+  if(qty>floorQty(p,from)){ alert(`출발 층 재고(${floorQty(p,from)}개)보다 많습니다(${qty}개).`); return; }
+  $("moveSave").disabled=true;
+  try{
+    await API.call("/movement/transfer",{pid:movePid, from, to, qty, memo:$("moveMemo").value.trim()});
+    $("moveOvl").classList.remove("show");
+    await refresh(true); focusScan();
+  }catch(e){ alert(e.message); }
+  finally{ $("moveSave").disabled=false; }
+};
+$("moveQty").addEventListener("keydown",e=>{ if(e.key==="Enter") $("moveSave").click(); });
 
 /* ============================================================
    CSV / 백업
