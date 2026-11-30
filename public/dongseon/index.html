@@ -9324,7 +9324,7 @@ function renderResvScreen(){
 let BK_EDIT=null;   // {D,key,manual,isNew,cur}
 /* 치료 코드 목록 — 예약리스트 시트의 '데이터 확인' 드롭다운(2026-09 파일, 두 블록의 목록을 합침)과 같다. 시트에 새 코드가 생기면 여기 추가 */
 const BK_CODES=(()=>{const g={CRYO:[10,15,20,25,30],MT:[9,10,14,15,18,19,20,24,25,29,30,35,40,45,50],ES:[9,10,14,15,19,20,24,25,29,30,35,40,45,50],EES:[6,9,10,14,15,19,20,24,25,29,30,35,40,45,50],CM:[9,10,14,15,19,20,24,25,29,30,35,40,45,50],CME:[9,10,14,15,19,20,24,25,29,30,35,40,45,50],CE:[9,10,14,15,19,20,24,25,29,30,35,40,45,50]};
-  const out=[];Object.keys(g).forEach(p=>g[p].forEach(n=>out.push(p+n)));return out;})();
+  const out=['급여도수'];Object.keys(g).forEach(p=>g[p].forEach(n=>out.push(p+n)));return out;})();   // 급여도수 (2026-11-30, 4층 예약표와 같게)
 const BK_MANUAL_THS=['임현주','박승규','신소현','조현신','고민정','김재하','김건휘','김지은','황지현','이세영','한상훈','허빈','서효성'];   // 시트 BN열(치료사) 드롭다운
 /* 차트번호 → 이름·생년월일: 환자 등록부(REGISTRY) → 오늘 보드 카드 → 내원 기록 → 오늘 접수 조회(bitLookup)·처방 문서 순 */
 function nameByMrn(mrn){mrn=String(mrn||'').trim();if(!mrn)return null;const eq=x=>x&&String(x.mrn||'').trim()===mrn;
