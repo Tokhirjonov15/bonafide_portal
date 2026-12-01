@@ -564,7 +564,11 @@
     .grid{grid-template-columns:1fr}
   }
   @media print{
-    .crumbbar,.topbar .doc-chip,footer,.toast,.ms-modal,.lb-x,.lb-nav{display:none!important}
+    .topbar .doc-chip,footer,.toast,.ms-modal,.lb-x,.lb-nav,.crumbbar .search,.crumbbar .backbtn{display:none!important}
+    /* 이동 경로(홈 › 간호업무 매뉴얼 › 처치 업무 › …)는 인쇄에도 — 2026-12-01 요청 */
+    .crumbbar{position:static!important;background:#fff!important;backdrop-filter:none!important;border-bottom:1px solid #ccc}
+    .crumbs{overflow:visible!important;flex-wrap:wrap}
+    .crumb{padding:2px 4px!important;color:#333!important;text-decoration:none!important}
     body{background:#fff}
     *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
     img{max-width:100%!important;page-break-inside:avoid;break-inside:avoid}
