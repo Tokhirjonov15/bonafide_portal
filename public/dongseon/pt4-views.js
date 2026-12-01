@@ -759,7 +759,7 @@ function renderEditor(){const box=document.getElementById('editor');if(!EDIT||R.
   else if(e.kind==='therapists'){const d=e.draft;const pool=activeTh();const nm=id=>(thById(id)||{}).name||id;
     h=head(`${esc(R.q.date)} 치료사 명단`)+`<ol class="th-list">${d.ids.map((id,i)=>{const t=thById(id)||{};return `<li><span>${esc(nm(id))}</span>
         <label class="check small"><input type="checkbox" ${t.single?'checked':''} onchange="thFlag(${id},'single',this.checked)"> 한 칸</label>
-        <label class="check small" title="내원률 통계·그래프에서 뺌 (스케줄에는 표시)"><input type="checkbox" ${t.inStats===false?'checked':''} onchange="thFlag(${id},'inStats',!this.checked)"> 통계 제외</label>
+        <label class="check small" title="치료 통계·내원률 통계·그래프에서 뺌 (스케줄에는 표시)"><input type="checkbox" ${t.inStats===false?'checked':''} onchange="thFlag(${id},'inStats',!this.checked)"> 통계 제외</label>
         <button type="button" class="ghost" onclick="thMove(${i},-1)">↑</button><button type="button" class="ghost" onclick="thMove(${i},1)">↓</button>
         <button type="button" class="ghost danger" onclick="thDrop(${id})">이 날만 빼기</button><button type="button" class="ghost danger" onclick="thRemove(${id})">전체 삭제</button></li>`;}).join('')}</ol>
       <div class="row wrap">${pool.filter(p=>!d.ids.includes(p.id)).map(p=>`<button type="button" class="ghost" onclick="thAddId(${p.id})">+ ${esc(p.name)}</button>`).join('')}</div>
@@ -911,11 +911,11 @@ function renderStatsPage(){const {year,month,ym}=pickYm(R.q);const docs=monthDoc
 function emptyTables(n){return CODE_GROUPS.map(g=>({group:g.name,codes:g.codes.slice(),counts:g.codes.map(()=>Array(n).fill(0)),rowTotals:Array(g.codes.length).fill(0),colTotals:Array(n).fill(0),total:0}));}
 function addCount(tables,code,ti){for(const t of tables){const ri=t.codes.indexOf(code);if(ri<0)continue;t.counts[ri][ti]++;t.rowTotals[ri]++;t.colTotals[ti]++;t.total++;return true;}return false;}
 function breakdown(docs){
-  const ths0=[];docs.forEach(d=>thOfDay(d.th,d.bookings).forEach(t=>{if(!t.single&&!ths0.some(x=>x.id===t.id))ths0.push({id:t.id,name:t.name});}));
-  docs.forEach(d=>d.bookings.forEach(b=>{const t=thById(b.therapistId);if(t&&!t.single&&!ths0.some(x=>x.id===b.therapistId))ths0.push({id:b.therapistId,name:t.name});}));
+  const ths0=[];docs.forEach(d=>thOfDay(d.th,d.bookings).forEach(t=>{if(statOk(t)&&!ths0.some(x=>x.id===t.id))ths0.push({id:t.id,name:t.name});}));
+  docs.forEach(d=>d.bookings.forEach(b=>{const t=thById(b.therapistId);if(statOk(t)&&!ths0.some(x=>x.id===b.therapistId))ths0.push({id:b.therapistId,name:t.name});}));
   const ths=statThs(ths0);   // 명단의 모든 직원을 정한 순서로 — 그 달 예약이 없어도 0 으로 나온다 (2026-12-01 요청)
   const ti=new Map(ths.map((t,i)=>[t.id,i]));const monthT=emptyTables(ths.length);const dayMap=new Map();const other=new Map();
-  docs.forEach(d=>d.bookings.forEach(b=>{const t=thById(b.therapistId);if(!t||t.single||!b.visited)return;const code=normalizeCode(b.code);
+  docs.forEach(d=>d.bookings.forEach(b=>{const t=thById(b.therapistId);if(!statOk(t)||!b.visited)return;const code=normalizeCode(b.code);
     if(!ALL_CODES.has(code)){const k=code||'(없음)';other.set(k,(other.get(k)||0)+1);return;}
     const i=ti.get(b.therapistId);addCount(monthT,code,i);if(!dayMap.has(d.date))dayMap.set(d.date,emptyTables(ths.length));addCount(dayMap.get(d.date),code,i);}));
   const dates=[...new Set(docs.filter(d=>d.th.length).map(d=>d.date).concat([...dayMap.keys()]))].sort();
@@ -972,11 +972,12 @@ window.treatCopy=function(i){const s=treatCopyText(i);if(!s)return;const name=TR
   try{if(navigator.clipboard&&window.isSecureContext)navigator.clipboard.writeText(s).then(done,fb);else fb();}catch(e){fb();}};
 /* 치료사 순서·추가·삭제 (2026-12-01 요청: 직원이 직접) — 설정 문서의 치료사 명단. 순서 = sortOrder, 삭제 = 숨김(active:false, 기록은 남음), 같은 이름으로 추가하면 되살아남 */
 let ROSTER_OPEN=false;
-function rosterHtml(){const L=activeTh().filter(t=>!t.single);
-  return `<p class="who small" style="margin:6px 0">이 순서대로 통계 표에 나옵니다. 누구나 바꿀 수 있고, 바꾸면 모든 PC에 바로 적용됩니다. 삭제해도 지난 예약·통계 기록은 남습니다(같은 이름으로 다시 추가하면 되살아납니다).</p>
-    <ol class="th-list" style="max-width:440px">${L.map((t,i)=>`<li><span>${esc(t.name)}</span><button type="button" class="ghost" ${i===0?'disabled':''} onclick="rosterMove(${t.id},-1)">↑</button><button type="button" class="ghost" ${i===L.length-1?'disabled':''} onclick="rosterMove(${t.id},1)">↓</button><button type="button" class="ghost danger" onclick="rosterDel(${t.id})">삭제</button></li>`).join('')}</ol>
+function rosterHtml(){const L=activeTh();
+  return `<p class="who small" style="margin:6px 0">이 순서대로 통계 표에 나옵니다. [통계]를 끄면 통계에서 빠집니다(스케줄에는 그대로). 누구나 바꿀 수 있고, 바꾸면 모든 PC에 바로 적용됩니다. 삭제해도 지난 예약·통계 기록은 남습니다(같은 이름으로 다시 추가하면 되살아납니다).</p>
+    <ol class="th-list" style="max-width:440px">${L.map((t,i)=>`<li><span>${esc(t.name)}</span><label class="check small" title="끄면 치료 통계·내원률 통계·그래프에서 빠집니다(스케줄에는 그대로)"><input type="checkbox" ${t.inStats!==false?'checked':''} onchange="rosterStat(${t.id},this.checked)"> 통계</label><button type="button" class="ghost" ${i===0?'disabled':''} onclick="rosterMove(${t.id},-1)">↑</button><button type="button" class="ghost" ${i===L.length-1?'disabled':''} onclick="rosterMove(${t.id},1)">↓</button><button type="button" class="ghost danger" onclick="rosterDel(${t.id})">삭제</button></li>`).join('')}</ol>
     <div class="row" style="max-width:440px"><input id="rosterNew" placeholder="새 치료사 이름" onkeydown="if(event.key==='Enter')rosterAdd()"><button type="button" class="ghost" onclick="rosterAdd()">추가</button></div>`;}
-window.rosterMove=async(id,dir)=>{const ids=activeTh().filter(t=>!t.single).map(t=>t.id);const i=ids.indexOf(id),j=i+dir;if(i<0||j<0||j>=ids.length)return;[ids[i],ids[j]]=[ids[j],ids[i]];
+window.rosterStat=async(id,on)=>{const r=await setThFlag(id,'inStats',!!on);if(!r.ok)toast(r.message||'저장하지 못했습니다');else safeRender();};
+window.rosterMove=async(id,dir)=>{const ids=activeTh().map(t=>t.id);const i=ids.indexOf(id),j=i+dir;if(i<0||j<0||j>=ids.length)return;[ids[i],ids[j]]=[ids[j],ids[i]];
   const r=await setThOrder(ids);if(!r.ok)toast(r.message||'저장하지 못했습니다');else safeRender();};
 window.rosterDel=async id=>{const t=thById(id);if(!t||!confirm(`${t.name} 님을 명단에서 뺄까요?
 통계 표와 앞으로의 스케줄 표에서 빠집니다. 지난 예약 기록은 남습니다.`))return;
