@@ -939,6 +939,7 @@ html[data-theme="light"] .queue-info{background:var(--amber-bg);border-color:rgb
   .sd-pos-chip{border:2px solid #7c3aed;background:#f5f3ff;color:#5b21b6;border-radius:999px;padding:5px 14px;font:inherit;font-size:15px;font-weight:800;cursor:pointer}
   .sd-pos-chip:hover{background:#ede9fe}
   .sd-posrow{display:flex;flex-wrap:wrap;align-items:center;column-gap:18px}.sd-gear-chip{display:inline-flex;align-items:baseline;gap:6px;border:2px solid #0d9488;background:#f0fdfa;color:#115e59;border-radius:999px;padding:5px 14px;font-size:15px;font-weight:800}.sd-gear-n{font-size:12px;font-weight:600;color:#0f766e;max-width:320px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}   /* 슬립 준비물 (2026-12-02) */
+  .sd-gear-ck{display:inline-flex;align-items:center;gap:4px;margin-right:4px;cursor:pointer;font-size:12px;font-weight:700;color:#15803d}.sd-gear-ck input{width:24px;height:24px;accent-color:#16a34a;cursor:pointer;margin:0}.sd-gear-chip.done{background:#dcfce7;border-color:#16a34a;opacity:.75}.sd-gear-chip.done .sd-gear-n{color:#166534}   /* 준비물 줬음 체크 (2026-12-01) */
   #posGuide{position:fixed;inset:0;z-index:5000;background:rgba(0,0,0,.6);display:none;align-items:flex-start;justify-content:center;overflow:auto;padding:16px}
   #posGuide.show{display:flex}
   #posGuide .pg-box{background:#fff;border-radius:14px;max-width:1200px;width:100%;padding:12px}
@@ -4135,7 +4136,7 @@ window.slipDupOk=function(docId){const n=slipNoteById(docId);if(!n)return;const 
 /* 보험이 다른 접수 = 슬립 2장 (2026-10-26: 일반·건강보험 두 접수인데 슬립이 하나만 떠 주사를 못 할 뻔).
    진료실 감시 v3.7 은 외래진료실 화면의 보험유형을 읽어 같은 문서 안에 보험별로 v_보험 맵을 남긴다(맨 위 칸은 마지막에 본 보험).
    v_ 가 둘 이상이면 보험마다 슬립을 따로 만든다 — 인쇄·확인 표시도 보험별(문서id__보험) */
-const SLIP_MARK_KEYS=['printed','printedAt','printedBy','printedRev','ack','ackBy','ackAt','dupOk','dupOkBy','dupOkAt'];
+const SLIP_MARK_KEYS=['gear','printed','printedAt','printedBy','printedRev','ack','ackBy','ackAt','dupOk','dupOkBy','dupOkAt'];
 var SLIP_SUBS={};
 function insNorm(s){s=String(s||'').replace(/\s+/g,'');if(!s)return '';if(/건강|건보|국민/.test(s))return '건보';if(/자보|자동차/.test(s))return '자보';if(/산재/.test(s))return '산재';if(/보호|의료급여/.test(s))return '보호';if(/일반/.test(s))return '일반';return s;}
 function slipNoteSplit(n){const ks=Object.keys(n||{}).filter(k=>/^v_/.test(k)&&n[k]&&typeof n[k]==='object'&&(n[k].rx||n[k].chart));
@@ -4493,8 +4494,14 @@ const SLIP_GEAR=[
   ['ALLEVYN',['ALLE']]];
 function slipGearOf(it){const p=(it&&it.p)||{mrn:it&&it.mrn};let items=[];try{const rx=bitRxFor(p);items=rxLiveItems(p,(rx&&rx.items)||[]);}catch(e){}
   const out=[];SLIP_GEAR.forEach(([lb,codes])=>{const L=items.filter(x=>{const c=String(x.cod||'').replace(/\s+/g,'').toUpperCase();return c&&codes.some(k=>k.endsWith('*')?c.startsWith(k.slice(0,-1)):c===k);});if(L.length)out.push({lb,L});});return out;}
-function slipGearHtml(it){const G=slipGearOf(it);if(!G.length)return '';
-  return `<div class="sd-pos sd-gear"><span class="sd-pos-h">준비물</span>${G.map(g=>`<span class="sd-gear-chip" title="${esc(g.L.map(x=>String(x.cod||'').trim()+' '+String(x.nam||'').trim()).join(' / '))}">${esc(g.lb)}<span class="sd-gear-n">${esc(g.L.map(x=>String(x.nam||x.cod||'').trim().replace(/^\(급여\)\s*/,'')).join(' · '))}</span></span>`).join('')}</div>`;}
+/* 준비물 줬는지 체크 (2026-12-01 요청: 보호대를 줬는지 확인) — 칩 앞 체크칸. slipMark/{슬립}.gear = {보호대:{by,at}} — 모든 화면에 같이 보인다 */
+window.slipGearDone=function(id,lb,on){const m=SLIP_MARKS[id]||{};const cur=Object.assign({},m.gear||{});const by=(currentUser&&currentUser.name)||'';
+  if(on)cur[lb]={by,at:Date.now()};else delete cur[lb];
+  saveSlipMark(id,{gear:{[lb]:on?cur[lb]:firebase.firestore.FieldValue.delete()}});SLIP_MARKS[id]=Object.assign({},SLIP_MARKS[id],{gear:cur});
+  try{audit(on?'준비물 줌':'준비물 줌 취소',lb+' · '+id);}catch(e){}try{renderSlipScreen();}catch(e){}};
+function slipGearHtml(it){const G=slipGearOf(it);if(!G.length)return '';const done=((SLIP_MARKS[it.id]||{}).gear)||{};
+  const hm=t=>{const d=new Date(t||0);return isNaN(d)?'':String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');};
+  return `<div class="sd-pos sd-gear"><span class="sd-pos-h">준비물</span>${G.map(g=>{const x=done[g.lb];return `<label class="sd-gear-ck${x?' on':''}" title="${x?esc((x.by||'')+' '+hm(x.at)+' 줌 — 다시 누르면 취소'):'줬으면 체크'}"><input type="checkbox"${x?' checked':''} onchange="slipGearDone('${esc(it.id)}','${esc(g.lb)}',this.checked)">${x?`<span class="sd-gear-by">${esc(x.by||'')} ${hm(x.at)}</span>`:''}</label>`+`<span class="sd-gear-chip${x?' done':''}" title="${esc(g.L.map(x=>String(x.cod||'').trim()+' '+String(x.nam||'').trim()).join(' / '))}">${esc(g.lb)}<span class="sd-gear-n">${esc(g.L.map(x=>String(x.nam||x.cod||'').trim().replace(/^\(급여\)\s*/,'')).join(' · '))}</span></span>`;}).join('')}</div>`;}
 window.posShow=function(k){const g=POS_GUIDES.find(x=>x.k===k);if(!g)return;let ov=document.getElementById('posGuide');
   if(!ov){ov=document.createElement('div');ov.id='posGuide';ov.onclick=e=>{if(e.target===ov)ov.classList.remove('show');};document.body.appendChild(ov);}
   const E=g.comp?POS_LAST_E:[];
