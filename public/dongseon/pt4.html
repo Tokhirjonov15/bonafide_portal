@@ -447,6 +447,26 @@ AUTH.onAuthStateChanged(async u=>{
   try{DB.collection('bitRx').doc('_gd').onSnapshot(s=>{const v=s.exists?s.data():null;window.GD4=(v&&v.day===todayYmd())?v:null;remoteRender();},e=>console.warn('gd',e));}catch(e){console.warn(e);}
   window.addEventListener('hashchange',route);route();
 });
+
+/* ═ 게스트(보기 전용) 계정 (2026-12-01 요청) — 저장·입력·비밀번호 변경 없이 보기만.
+   화면 곳곳의 저장을 하나하나 막는 대신 Firestore 쓰기(set·update·delete·add·일괄·트랜잭션)와 포털 서버 POST 를 한곳에서 막는다.
+   감사 기록(audit)만 남긴다(누가 무엇을 봤는지). 막히면 '보기 전용' 안내(직접 누른 뒤 3초 안에만 — 배경 자동 작업은 조용히) ═ */
+(function(){if(window.__guestGuard)return;window.__guestGuard=1;
+  const isG=()=>{try{return !!(ME&&ME.role==='guest');}catch(e){return false;}};
+  let act=0,shown=0;['pointerdown','keydown'].forEach(t=>document.addEventListener(t,()=>{act=Date.now();},true));
+  const say=()=>{if(Date.now()-act<3000&&Date.now()-shown>4000){shown=Date.now();try{toast('👁 보기 전용(게스트) 계정이라 저장되지 않습니다 — 새로고침하면 원래대로 보입니다');}catch(e){}}};
+  const err=()=>{say();const e=new Error('게스트(보기 전용) 계정은 저장할 수 없습니다');e.code='permission-denied';return e;};
+  const okPath=p=>/(^|\/)audit\//.test(String(p||''));
+  const wrap=(C,m,pathOf)=>{if(!C||!C.prototype||!C.prototype[m]||C.prototype[m].__g)return;const o=C.prototype[m];
+    const w=function(...a){if(isG()&&!(pathOf&&okPath(pathOf(this))))return Promise.reject(err());return o.apply(this,a);};w.__g=1;C.prototype[m]=w;};
+  const install=()=>{const F=window.firebase&&firebase.firestore;if(!F||!F.DocumentReference)return false;
+    ['set','update','delete'].forEach(m=>wrap(F.DocumentReference,m,r=>r.path));wrap(F.CollectionReference,'add',r=>r.path+'/x');
+    wrap(F.WriteBatch,'commit',null);wrap(F.Firestore,'runTransaction',null);return true;};
+  if(!install()){const t=setInterval(()=>{if(install())clearInterval(t);},300);setTimeout(()=>clearInterval(t),60000);}
+  const of=window.fetch;window.fetch=function(u,o){try{if(isG()&&o&&String(o.method||'GET').toUpperCase()!=='GET'&&/\/api\//.test(String(u)))return Promise.reject(err());}catch(e){}return of.apply(this,arguments);};
+  /* 카드 끌어 옮기기도 막는다 */
+  document.addEventListener('dragstart',e=>{if(isG()){e.preventDefault();say();}},true);
+})();
 const isAdmin=()=>!!(ME&&ME.role==='admin');
 /* 가져오기 = 관리자 + 물리치료 직원 (2026-10-08 요청). 물리치료 직원 = 동선관리 직원 목록(설정 staffRoster)의 '물리치료사' 파트 — 동선관리 partOf 와 같은 기준:
    명단에서 이름(한글·영문·'한글 (영문)')을 먼저 찾고, 명단에 없으면 계정의 팀. 동선관리 안에서 열렸으면 그 화면의 partOf 를 그대로 쓴다 */

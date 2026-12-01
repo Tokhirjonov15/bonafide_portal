@@ -1303,6 +1303,7 @@ html[data-theme="light"] .queue-info{background:var(--amber-bg);border-color:rgb
   /* 유저 필 */
   .user-pill{display:flex;align-items:center;gap:7px;font-size:12.5px;font-weight:700;padding:6px 11px;border-radius:20px;border:1px solid var(--line);background:var(--panel);cursor:pointer;white-space:nowrap}
   .user-pill:hover{background:var(--panel2)}
+  body.guest-ro::after{content:'👁 보기 전용 (게스트) — 저장되지 않습니다';position:fixed;left:50%;bottom:8px;transform:translateX(-50%);z-index:3000;background:#1e293b;color:#fff;font-size:12.5px;font-weight:800;padding:5px 14px;border-radius:999px;opacity:.9;pointer-events:none}
   .user-pill .av{width:22px;height:22px;border-radius:50%;background:var(--blue);color:#fff;display:grid;place-items:center;font-size:11px}
   .role-tag{display:inline-block;font-size:11px;font-weight:700;padding:1px 7px;border-radius:20px}
   .role-tag.admin{background:var(--amber-bg);color:var(--orange)}
@@ -2355,7 +2356,7 @@ try{if(localStorage.getItem("dsTopbarHidden")==="1")document.body.classList.add(
     <div class="body">
       <div class="fld"><label>아이디 (이름)</label><input id="s_name" placeholder="이름" autocomplete="off" data-lpignore="true"></div>
       <div class="row2">
-        <div class="fld"><label>권한</label><select id="s_role"><option value="staff">직원</option><option value="chief">주임 (통계 열람)</option><option value="doctor">원장님 (통계 열람)</option><option value="office">행정실 (통계 열람)</option><option value="admin">관리자</option></select></div>
+        <div class="fld"><label>권한</label><select id="s_role"><option value="staff">직원</option><option value="chief">주임 (통계 열람)</option><option value="doctor">원장님 (통계 열람)</option><option value="office">행정실 (통계 열람)</option><option value="admin">관리자</option><option value="guest">게스트 (보기만)</option></select></div>
         <div class="fld"><label>파트</label><select id="s_team"></select></div>
       </div>
       <div class="fld"><label id="s_pwlabel">비밀번호</label><input id="s_pw" type="password" placeholder="비밀번호" autocomplete="new-password"></div>
@@ -3262,7 +3263,8 @@ function isAdmin(){return !!(currentUser&&currentUser.role==='admin');}
 /* 주임(chief): 관리자 아님 — 직원 권한 + 통계 열람(내보내기 포함, 초기화는 관리자만). 계정 관리·방 설정 등은 못 함 (2026-09-21) */
 function isChief(){return !!(currentUser&&(currentUser.role==='chief'||currentUser.role==='doctor'||currentUser.role==='office'));}   /* 원장님·행정실 = 주임과 같은 권한 (2026-09-28) */
 function canStats(){return isAdmin()||isChief();}
-function roleLabel(m){return !m?'':(m.super?'최고관리자':m.role==='admin'?'관리자':m.role==='chief'?'주임':m.role==='doctor'?'원장님':m.role==='office'?'행정실':'직원');}
+function isGuest(){return !!(currentUser&&currentUser.role==='guest');}   // 게스트(보기 전용, 2026-12-01)
+function roleLabel(m){return !m?'':(m.super?'최고관리자':m.role==='guest'?'게스트(보기만)':m.role==='admin'?'관리자':m.role==='chief'?'주임':m.role==='doctor'?'원장님':m.role==='office'?'행정실':'직원');}
 function roleCls(m){return !m?'staff':(m.role==='admin'?'admin':(m.role==='chief'||m.role==='doctor'||m.role==='office')?'chief':'staff');}
 function isSuper(){return !!(currentUser&&currentUser.super);}
 function ensureSuper(){let s=STAFF.find(x=>x.id==='super');if(!s){STAFF.push({id:'super',name:SUPER_ADMIN.name,role:'admin',super:true,pw:SUPER_ADMIN.pw});}else{s.name=SUPER_ADMIN.name;s.role='admin';s.super=true;if(!s.pw)s.pw=SUPER_ADMIN.pw;}saveStaffStore();}
@@ -3372,6 +3374,7 @@ async function establishSession(){
     return;
   }
   currentUser=u; sessionEstablished=true;
+  try{document.body.classList.toggle('guest-ro',isGuest());}catch(e){}
   /* 이 기기에 '로그인해 있음' 표시 — 새로고침 때 로그인 창 대신 '다시 연결 중…' 을 보이게 하는 기준.
      (2026-10-01: 이 표시를 쓰던 finishLogin 은 클라우드 모드에서 불리지 않아, 그 고침이 실제로는 한 번도 동작하지 않았다) */
   try{localStorage.setItem(SESSION_KEY,String(u.id||u.email||'1'));if(u.email)localStorage.setItem('patientBoard_lastEmail',u.email);}catch(e){}
@@ -5491,6 +5494,7 @@ function logout(){audit('로그아웃');sessionEstablished=false;currentUser=nul
   try{if(window.firebase&&firebase.auth&&firebase.auth().currentUser)firebase.auth().signOut();}catch(e){}
   updateUserPill();showLogin();}
 function updateUserPill(){
+  try{document.body.classList.toggle('guest-ro',isGuest());}catch(e){}
   const pill=document.getElementById('userPill');
   const lb=document.getElementById('logoutBtn');
   const sb=document.getElementById('statsBtn'),rb=document.getElementById('roomsBtn');
@@ -6932,6 +6936,26 @@ async function loadFirebaseSdk(){
     loadScript(V+'firebase-app-check-compat.js').catch(e=>console.warn('appcheck sdk',e))
   ]);
 }
+
+/* ═ 게스트(보기 전용) 계정 (2026-12-01 요청) — 저장·입력·비밀번호 변경 없이 보기만.
+   화면 곳곳의 저장을 하나하나 막는 대신 Firestore 쓰기(set·update·delete·add·일괄·트랜잭션)와 포털 서버 POST 를 한곳에서 막는다.
+   감사 기록(audit)만 남긴다(누가 무엇을 봤는지). 막히면 '보기 전용' 안내(직접 누른 뒤 3초 안에만 — 배경 자동 작업은 조용히) ═ */
+(function(){if(window.__guestGuard)return;window.__guestGuard=1;
+  const isG=()=>{try{return isGuest();}catch(e){return false;}};
+  let act=0,shown=0;['pointerdown','keydown'].forEach(t=>document.addEventListener(t,()=>{act=Date.now();},true));
+  const say=()=>{if(Date.now()-act<3000&&Date.now()-shown>4000){shown=Date.now();try{toast('👁 보기 전용(게스트) 계정이라 저장되지 않습니다 — 새로고침하면 원래대로 보입니다');}catch(e){}}};
+  const err=()=>{say();const e=new Error('게스트(보기 전용) 계정은 저장할 수 없습니다');e.code='permission-denied';return e;};
+  const okPath=p=>/(^|\/)audit\//.test(String(p||''));
+  const wrap=(C,m,pathOf)=>{if(!C||!C.prototype||!C.prototype[m]||C.prototype[m].__g)return;const o=C.prototype[m];
+    const w=function(...a){if(isG()&&!(pathOf&&okPath(pathOf(this))))return Promise.reject(err());return o.apply(this,a);};w.__g=1;C.prototype[m]=w;};
+  const install=()=>{const F=window.firebase&&firebase.firestore;if(!F||!F.DocumentReference)return false;
+    ['set','update','delete'].forEach(m=>wrap(F.DocumentReference,m,r=>r.path));wrap(F.CollectionReference,'add',r=>r.path+'/x');
+    wrap(F.WriteBatch,'commit',null);wrap(F.Firestore,'runTransaction',null);return true;};
+  if(!install()){const t=setInterval(()=>{if(install())clearInterval(t);},300);setTimeout(()=>clearInterval(t),60000);}
+  const of=window.fetch;window.fetch=function(u,o){try{if(isG()&&o&&String(o.method||'GET').toUpperCase()!=='GET'&&/\/api\//.test(String(u)))return Promise.reject(err());}catch(e){}return of.apply(this,arguments);};
+  /* 카드 끌어 옮기기도 막는다 */
+  document.addEventListener('dragstart',e=>{if(isG()){e.preventDefault();say();}},true);
+})();
 function jclone(o){return JSON.parse(JSON.stringify(o));}
 function nextOrd(){return data.reduce((m,p)=>Math.max(m,p.ord||0),0)+1;}
 /* ── 설정 문서(저빈도 공유 설정) ── */
