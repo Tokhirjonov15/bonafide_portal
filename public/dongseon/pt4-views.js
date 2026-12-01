@@ -982,7 +982,15 @@ window.rosterDel=async id=>{const t=thById(id);if(!t||!confirm(`${t.name} 님을
 통계 표와 앞으로의 스케줄 표에서 빠집니다. 지난 예약 기록은 남습니다.`))return;
   const r=await setThFlag(id,'active',false);if(!r.ok)toast(r.message||'저장하지 못했습니다');else safeRender();};
 window.rosterAdd=async()=>{const el=document.getElementById('rosterNew');const n=String((el&&el.value)||'').trim();if(!n)return;
-  const r=await addTherapist(n);if(!r.ok){toast(r.message||'저장하지 못했습니다');return;}safeRender();toast(`${n} 님을 추가했습니다 — 스케줄 표에는 그 날 치료사 이름을 눌러 [+ ${n}] 로 넣으세요`,5000);};
+  const r=await addTherapist(n);if(!r.ok){toast(r.message||'저장하지 못했습니다');return;}
+  /* 오늘과 그 뒤 날짜의 스케줄 표에도 넣는다 (2026-12-02: '추가됐다는데 없다' — 명단에만 들어가고 그 날 표에는 [+ 이름]으로 따로 넣어야 했다).
+     오늘 = 표가 아직 없으면 가까운 날 명단을 복사한 뒤 넣음 · 뒤 날짜 = 이미 명단이 있는 날만. 그 뒤의 새 날짜는 가까운 날 명단을 따라가므로 저절로 들어간다 */
+  const id=r.value.id,today=todayYmd(),days=[today,...META.dataDays.filter(d=>d>today)];let put=0;
+  const nu=NO_UNDO;NO_UNDO=true;
+  try{for(const date of days){const x=await commitDay(date,ctx=>{if(date!==today&&!ctx.d.th.length)return {ok:false,message:'skip'};ensureTh(ctx);
+      if(ctx.d.th.includes(id))return {ok:false,message:'skip'};ctx.d.th.push(id);return {ok:true};});if(x&&x.ok)put++;}}
+  finally{NO_UNDO=nu;}
+  if(el)el.value='';safeRender();toast(`${n} 님을 추가했습니다 — 오늘${put>1?`부터 ${put}일`:''} 스케줄 표 맨 오른쪽과 통계 표에 나옵니다`,5000);};
 function renderTreatPage(){const {year,month,ym}=pickYm(R.q);const docs=monthDocs(ym);
   let h=`<div class="daybar"><h1>치료 통계 · ${year}년 ${month}월</h1><div class="days" style="margin:0">${monthPills('treat',ym)}</div></div>`;
   if(!docs)return h+LOADING;const b=breakdown(docs);
