@@ -11,6 +11,11 @@
     "directory": "./public",
     "binding": "ASSETS"
   },
+  // 자체 도메인(2026-12-01). workers.dev 주소도 그대로 둔다 — PC 에이전트·watcher·업데이트가 그 주소를 쓴다
+  "routes": [
+    { "pattern": "bonafide-portal.com", "custom_domain": true }
+  ],
+  "workers_dev": true,
   "d1_databases": [
     {
       "binding": "DB",
