@@ -564,9 +564,14 @@
     .grid{grid-template-columns:1fr}
   }
   @media print{
-    .crumbbar,.topbar .doc-chip,footer{display:none}
+    .crumbbar,.topbar .doc-chip,footer,.toast,.ms-modal,.lb-x,.lb-nav{display:none!important}
     body{background:#fff}
+    *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    img{max-width:100%!important;page-break-inside:avoid;break-inside:avoid}
+    .card,.shot,.pos-card,section{break-inside:avoid;page-break-inside:avoid}
+    .wrap{max-width:none!important;padding:0 6mm!important}
   }
+  @page{margin:10mm}
   /* ── 의학용어 검색 팝업 ── */
   .ms-modal{position:fixed;inset:0;z-index:60}
   .ms-modal[hidden]{display:none}
@@ -614,6 +619,11 @@
     <button class="backbtn" id="backbtn" hidden>
       <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
       상위로
+    </button>
+    <!-- 인쇄 (2026-12-01 요청) — 지금 보고 있는 화면을 인쇄. 위쪽 이동 줄·검색은 인쇄에 안 나온다 -->
+    <button class="backbtn printbtn" id="printbtn" type="button" onclick="window.print()" title="지금 보고 있는 화면 인쇄 (Ctrl+P)">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+      인쇄
     </button>
   </div>
 </nav>
