@@ -70,6 +70,7 @@ public delegate bool EnumProc(IntPtr h, IntPtr l);
 [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
 [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
 [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr h);
+[DllImport("user32.dll")] public static extern uint GetGuiResources(IntPtr hProcess, uint flags);
 public static List<IntPtr> Tops() { var l = new List<IntPtr>(); EnumWindows((h, x) => { l.Add(h); return true; }, IntPtr.Zero); return l; }
 public static List<IntPtr> Children(IntPtr p) { var l = new List<IntPtr>(); EnumChildWindows(p, (h, x) => { l.Add(h); return true; }, IntPtr.Zero); return l; }
 public static string Text(IntPtr h) {
@@ -166,6 +167,36 @@ function FsFindDocByMrn($mrn) {   # 오늘 접수 문서 중 차트번호가 같
   return $null
 }
 
+# v4.4 PC 상태 점검 (2026-12-01 데스크 PC '메모리가 부족합니다'·구글 시트 Out of Memory·화면 꺼졌다 켜짐) — 읽기만 한다. 10분에 한 번 모아 하트비트에 싣는다
+#  메모리 총량·사용률·커밋(가상 메모리)·메모리 많이 쓰는 프로그램 5개·크롬 프로세스 수·비트 GDI/USER 개수(10,000 이면 '메모리 부족' 창)·감시 자신의 메모리
+#  지난 24시간: 화면 드라이버 재시작(4101)·가상 메모리 부족 경고(2004)·프로그램 강제 종료(1000) · C: 남은 공간 · 윈도우 켜진 지 몇 시간
+$script:SysAt = [DateTime]::MinValue; $script:Sys = @{}
+function SysDiag() {
+  if (((Get-Date) - $script:SysAt).TotalMinutes -lt 10) { return $script:Sys }
+  $script:SysAt = Get-Date; $d = @{}
+  try { $os = Get-CimInstance Win32_OperatingSystem -ErrorAction Stop
+    $d.sysMemMB = [int]($os.TotalVisibleMemorySize / 1024); $d.sysFreeMB = [int]($os.FreePhysicalMemory / 1024)
+    $d.sysCommitPct = [int](100 - 100 * $os.FreeVirtualMemory / [Math]::Max(1, $os.TotalVirtualMemorySize))
+    $d.sysBootH = [Math]::Round(((Get-Date) - $os.LastBootUpTime).TotalHours, 1) } catch {}
+  try { $ps = Get-Process -ErrorAction Stop
+    $g = $ps | Group-Object ProcessName | ForEach-Object { [pscustomobject]@{ n = $_.Name; mb = [int](($_.Group | Measure-Object WorkingSet64 -Sum).Sum / 1MB); c = $_.Count } } | Sort-Object mb -Descending | Select-Object -First 6
+    $d.sysTop = (($g | ForEach-Object { "$($_.n) $($_.mb)MB" + $(if ($_.c -gt 1) { " x$($_.c)" } else { '' }) }) -join ', ')
+    $d.sysChrome = @($ps | Where-Object { $_.ProcessName -eq 'chrome' }).Count
+    $d.sysSelfMB = [int]((Get-Process -Id $PID).WorkingSet64 / 1MB)
+    $b = $ps | Where-Object { $_.ProcessName -like 'BIT*' } | Sort-Object WorkingSet64 -Descending | Select-Object -First 3
+    $d.sysBit = (($b | ForEach-Object { $gdi = ''; try { $gdi = " GDI $([BitW.U32]::GetGuiResources($_.Handle, 0)) USER $([BitW.U32]::GetGuiResources($_.Handle, 1))" } catch {}; "$($_.ProcessName) $([int]($_.WorkingSet64 / 1MB))MB$gdi" }) -join ', ') } catch {}
+  $since = (Get-Date).AddHours(-24)
+  foreach ($e in @(@{ k = 'sysGpuReset'; f = @{ LogName = 'System'; Id = 4101; StartTime = $since } },
+                   @{ k = 'sysLowMem'; f = @{ LogName = 'System'; Id = 2004; StartTime = $since } },
+                   @{ k = 'sysAppCrash'; f = @{ LogName = 'Application'; Id = 1000; StartTime = $since } })) {
+    try { $ev = @(Get-WinEvent -FilterHashtable $e.f -MaxEvents 50 -ErrorAction Stop)
+      $d[$e.k] = $ev.Count; if ($ev.Count) { $d[$e.k + 'At'] = $ev[0].TimeCreated.ToString('HH:mm') }
+      if ($e.k -eq 'sysAppCrash' -and $ev.Count) { $d.sysAppCrashWho = (($ev | ForEach-Object { if ($_.Properties.Count) { [string]$_.Properties[0].Value } } | Group-Object | ForEach-Object { "$($_.Name) x$($_.Count)" }) -join ', ') } }
+    catch { $d[$e.k] = 0 } }
+  try { $c = Get-CimInstance Win32_LogicalDisk -Filter "DeviceID='C:'" -ErrorAction Stop; $d.sysDiskFreeGB = [Math]::Round($c.FreeSpace / 1GB, 1) } catch {}
+  $d.sysAt = (NowIso); $script:Sys = $d; return $d
+}
+
 # ── ① 비트플러스 접수 창 인적정보 읽기 (UIAutomation) ──
 function FindBitWindow() {   # '접수' 제목의 최상위 창 핸들 (원외처방 등 다른 창이 앞에 와도 접수 창을 고른다)
   $proc = Get-Process -Name BITRegistrations -ErrorAction SilentlyContinue | Select-Object -First 1
@@ -212,7 +243,7 @@ function ReadPayWin($procId) {
 # v3.9 자동 업데이트 (2026-11-15) — PC 를 돌며 USB 로 다시 설치하지 않게. 30분마다 동선관리 사이트의 watcher.json(ver·sha256)을 보고,
 #  버전이 다르면 새 파일을 받아 ① sha256 ② 문법 ③ 파일 안 버전 표시가 json 과 같은지 확인한 뒤에만 이 파일을 바꾸고 같은 인수로 다시 시작한다.
 #  비밀번호(.secret)·토큰은 건드리지 않는다. 확인이 하나라도 틀리면 그대로 둔다(로그만)
-$MyVer = 'v4.3'   # v4.3: 동명이인 — 이름만으로 다른 접수 문서에 차트번호를 덮어쓰지 않는다(DB 에이전트가 살아 있으면 이름 보충 생략, 이미 다른 접수에 쓴 차트번호는 새 접수에 붙이지 않음) (2026-12-01 이지현 13235·34116). v4.2: 녹음 프로그램을 작업 ClinicRec 의 경로에서도 찾고(감시와 다른 폴더에 설치된 PC), 진료실 PC 에 녹음 프로그램이 없으면 '없음'으로 알린다 (2026-11-26). v4.1: 진료 녹음 프로그램(clinic_rec.ps1)도 돌본다 — 사이트의 rec.json 으로 바꿔 주고, 멈추면 다시 띄우고, 상태를 하트비트에 싣는다 (2026-11-26). v4.0: 진료실 캡처 바(slip_capture.ps1)도 사이트의 capture.json 을 보고 바꿔 준다 (2026-11-17 [진료 캡처] 추가)
+$MyVer = 'v4.4'   # v4.4: PC 상태 점검(메모리·커밋·메모리 많이 쓰는 프로그램·비트 GDI/USER·화면 드라이버 재시작·가상 메모리 부족·강제 종료·C: 여유) 을 10분마다 하트비트에 싣는다 — 읽기만 함 (2026-12-01 데스크 PC 메모리 부족). v4.3: 동명이인 — 이름만으로 다른 접수 문서에 차트번호를 덮어쓰지 않는다(DB 에이전트가 살아 있으면 이름 보충 생략, 이미 다른 접수에 쓴 차트번호는 새 접수에 붙이지 않음) (2026-12-01 이지현 13235·34116). v4.2: 녹음 프로그램을 작업 ClinicRec 의 경로에서도 찾고(감시와 다른 폴더에 설치된 PC), 진료실 PC 에 녹음 프로그램이 없으면 '없음'으로 알린다 (2026-11-26). v4.1: 진료 녹음 프로그램(clinic_rec.ps1)도 돌본다 — 사이트의 rec.json 으로 바꿔 주고, 멈추면 다시 띄우고, 상태를 하트비트에 싣는다 (2026-11-26). v4.0: 진료실 캡처 바(slip_capture.ps1)도 사이트의 capture.json 을 보고 바꿔 준다 (2026-11-17 [진료 캡처] 추가)
 $UpdBase = 'https://bonafide-portal.seoulgijibae.workers.dev/dongseon/bit'
 $script:UpdAt = (Get-Date).AddMinutes(-28)   # 시작 2분 뒤 첫 확인
 function SelfUpdate() {
@@ -744,7 +775,8 @@ while ($true) {
                  lastErr = $script:LastErr; lastErrAt = $script:LastErrAt; cycMaxMs = [int]$script:CycMax; logTail = (LogTail 5) }
         try { RecLocate } catch {}
         if (Test-Path $RecFile) { try { $rs = RecStatus; foreach ($k in @($rs.Keys)) { $hb[$k] = $rs[$k] } } catch { Log "녹음 상태 읽기 오류: $($_.Exception.Message)" } }   # v4.1
-        elseif ($Pc -match '^진료실') { $hb['recVer'] = 'none'; $hb['recNote'] = [string]$script:RecHow }   # v4.2: 진료실 PC 인데 녹음 프로그램이 없다
+        elseif ($Pc -match '^진료실') { $hb['recVer'] = 'none'; $hb['recNote'] = [string]$script:RecHow }
+        try { $sd = SysDiag; foreach ($k in @($sd.Keys)) { $hb[$k] = $sd[$k] } } catch { Log "PC 상태 점검 오류: $($_.Exception.Message)" }   # v4.4   # v4.2: 진료실 PC 인데 녹음 프로그램이 없다
         # v3.4: PC 별 문서 대신 bitStatus/_all 한 문서의 'PC이름' 필드에 쓴다 — 동선관리가 5분마다 이 문서 하나만 읽으면 되도록(읽기 = 문서 수 × 화면 수 × 주기)
         try { FsPatchNested "bitStatus/_all" $Pc $hb; $lastBeat = Get-Date; $lastOpen = $open; $lastDocOpen = $docOpen; $script:CycMax = 0 }
         catch { Log "하트비트 실패: $($_.Exception.Message)"; $lastBeat = Get-Date; $lastOpen = $open; $lastDocOpen = $docOpen }   # 실패해도 30초 뒤에 다시(2초마다 재시도해 로그·로그인 시도를 쏟지 않도록)
