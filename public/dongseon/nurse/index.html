@@ -1884,7 +1884,8 @@ function renderSub(dept, item, doc, sub, chain){
       ${d.effect !== undefined ? `<section class="sec"><h2 class="sec-label">효과</h2>
         <p class="effect">${d.effect || '—'}</p>
       </section>` : ''}` : '';
-  const base = `#/${dept.id}/${item.id}/${doc.id}`;
+  /* 2026-12-01: 소분류 안의 소분류(예: 약재기 › 기)에서 이전·다음이 중간 단계를 빼먹은 주소로 가서, 그 뒤로 누르는 카드(IV 주사제 등)가 안 열렸다 → 부모까지 넣는다 */
+  const base = `#/${dept.id}/${item.id}/${doc.id}${chain.slice(0,-1).map(c=>'/'+c.id).join('')}`;
   const sib = (parent.subs || []);
   const si = sib.findIndex(s=>s.id===sub.id);
   const pv = si > 0 ? sib[si-1] : null, nx = si > -1 && si < sib.length-1 ? sib[si+1] : null;
@@ -1905,6 +1906,7 @@ function render(){
   const chain = []; let cur = doc;
   for (let k=3; cur && cur.subs && ids[k]; k++){ const nx = cur.subs.find(x=>x.id===ids[k]); if(!nx) break; chain.push(nx); cur = nx; }
   const sub = chain.length ? chain[chain.length-1] : null;
+  {const n=(dept?1:0)+(item?1:0)+(doc?1:0)+chain.length;if(ids.length>n){try{history.replaceState(null,'','#/'+ids.slice(0,n).join('/'));}catch(e){}}}   // 틀린 주소 끝을 지운다 — 이 화면의 카드 주소가 이어 붙여 만들어지므로
   const path = sub ? `${doc.name} › ${sub.name}` : dept && item && doc ? `${dept.name} › ${item.name} › ${doc.name}` : dept ? dept.name : '홈';
   document.title = `${path} — 반듯한정형외과 간호팀 신규입사자 안내문`;
 
