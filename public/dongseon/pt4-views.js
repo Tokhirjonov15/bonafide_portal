@@ -887,6 +887,7 @@ function pickYm(q){const months=listMonths();const now=new Date();let year=now.g
   return {year,month,ym:`${year}-${pad2(month)}`,months};}
 function monthMatrix(docs){
   const ths=[];docs.forEach(d=>thOfDay(d.th,d.bookings).forEach(t=>{if(t.inStats&&!ths.some(x=>x.id===t.id))ths.push({id:t.id,name:t.name});}));
+  {const o=new Map(activeTh().map((t,i)=>[t.id,i])),rk=x=>o.has(x.id)?o.get(x.id):1e6;ths.sort((a,b)=>rk(a)-rk(b));}   // 치료 통계와 같은 순서 (2026-12-01)
   const days=docs.filter(d=>d.th.length).map(d=>{const present=thOfDay(d.th,d.bookings).map(t=>t.id);const r=dayRatios(present,d.bookings,d.blocks,dayEndMin(d.date));
     const cells=ths.map(t=>present.includes(t.id)?r.get(t.id)||null:null);const pos=cells.filter(c=>c&&c.ratio>0).map(c=>c.ratio);
     return {date:d.date,day:Number(d.date.slice(8)),cells,average:pos.length?pos.reduce((a,b)=>a+b,0)/pos.length:null};});
@@ -910,8 +911,9 @@ function renderStatsPage(){const {year,month,ym}=pickYm(R.q);const docs=monthDoc
 function emptyTables(n){return CODE_GROUPS.map(g=>({group:g.name,codes:g.codes.slice(),counts:g.codes.map(()=>Array(n).fill(0)),rowTotals:Array(g.codes.length).fill(0),colTotals:Array(n).fill(0),total:0}));}
 function addCount(tables,code,ti){for(const t of tables){const ri=t.codes.indexOf(code);if(ri<0)continue;t.counts[ri][ti]++;t.rowTotals[ri]++;t.colTotals[ti]++;t.total++;return true;}return false;}
 function breakdown(docs){
-  const ths=[];docs.forEach(d=>thOfDay(d.th,d.bookings).forEach(t=>{if(!t.single&&!ths.some(x=>x.id===t.id))ths.push({id:t.id,name:t.name});}));
-  docs.forEach(d=>d.bookings.forEach(b=>{const t=thById(b.therapistId);if(t&&!t.single&&!ths.some(x=>x.id===b.therapistId))ths.push({id:b.therapistId,name:t.name});}));
+  const ths0=[];docs.forEach(d=>thOfDay(d.th,d.bookings).forEach(t=>{if(!t.single&&!ths0.some(x=>x.id===t.id))ths0.push({id:t.id,name:t.name});}));
+  docs.forEach(d=>d.bookings.forEach(b=>{const t=thById(b.therapistId);if(t&&!t.single&&!ths0.some(x=>x.id===b.therapistId))ths0.push({id:b.therapistId,name:t.name});}));
+  const ths=statThs(ths0);   // 명단의 모든 직원을 정한 순서로 — 그 달 예약이 없어도 0 으로 나온다 (2026-12-01 요청)
   const ti=new Map(ths.map((t,i)=>[t.id,i]));const monthT=emptyTables(ths.length);const dayMap=new Map();const other=new Map();
   docs.forEach(d=>d.bookings.forEach(b=>{const t=thById(b.therapistId);if(!t||t.single||!b.visited)return;const code=normalizeCode(b.code);
     if(!ALL_CODES.has(code)){const k=code||'(없음)';other.set(k,(other.get(k)||0)+1);return;}
@@ -968,11 +970,25 @@ window.treatCopy=function(i){const s=treatCopyText(i);if(!s)return;const name=TR
   const fb=()=>{const ta=document.createElement('textarea');ta.value=s;ta.setAttribute('readonly','');ta.style.cssText='position:fixed;top:0;left:0;opacity:0';document.body.appendChild(ta);ta.select();ta.setSelectionRange(0,s.length);
     let ok=false;try{ok=document.execCommand('copy');}catch(e){}ta.remove();if(ok)done();else prompt('아래 글을 길게 눌러 복사하세요',s);};
   try{if(navigator.clipboard&&window.isSecureContext)navigator.clipboard.writeText(s).then(done,fb);else fb();}catch(e){fb();}};
+/* 치료사 순서·추가·삭제 (2026-12-01 요청: 직원이 직접) — 설정 문서의 치료사 명단. 순서 = sortOrder, 삭제 = 숨김(active:false, 기록은 남음), 같은 이름으로 추가하면 되살아남 */
+let ROSTER_OPEN=false;
+function rosterHtml(){const L=activeTh().filter(t=>!t.single);
+  return `<p class="who small" style="margin:6px 0">이 순서대로 통계 표에 나옵니다. 누구나 바꿀 수 있고, 바꾸면 모든 PC에 바로 적용됩니다. 삭제해도 지난 예약·통계 기록은 남습니다(같은 이름으로 다시 추가하면 되살아납니다).</p>
+    <ol class="th-list" style="max-width:440px">${L.map((t,i)=>`<li><span>${esc(t.name)}</span><button type="button" class="ghost" ${i===0?'disabled':''} onclick="rosterMove(${t.id},-1)">↑</button><button type="button" class="ghost" ${i===L.length-1?'disabled':''} onclick="rosterMove(${t.id},1)">↓</button><button type="button" class="ghost danger" onclick="rosterDel(${t.id})">삭제</button></li>`).join('')}</ol>
+    <div class="row" style="max-width:440px"><input id="rosterNew" placeholder="새 치료사 이름" onkeydown="if(event.key==='Enter')rosterAdd()"><button type="button" class="ghost" onclick="rosterAdd()">추가</button></div>`;}
+window.rosterMove=async(id,dir)=>{const ids=activeTh().filter(t=>!t.single).map(t=>t.id);const i=ids.indexOf(id),j=i+dir;if(i<0||j<0||j>=ids.length)return;[ids[i],ids[j]]=[ids[j],ids[i]];
+  const r=await setThOrder(ids);if(!r.ok)toast(r.message||'저장하지 못했습니다');else safeRender();};
+window.rosterDel=async id=>{const t=thById(id);if(!t||!confirm(`${t.name} 님을 명단에서 뺄까요?
+통계 표와 앞으로의 스케줄 표에서 빠집니다. 지난 예약 기록은 남습니다.`))return;
+  const r=await setThFlag(id,'active',false);if(!r.ok)toast(r.message||'저장하지 못했습니다');else safeRender();};
+window.rosterAdd=async()=>{const el=document.getElementById('rosterNew');const n=String((el&&el.value)||'').trim();if(!n)return;
+  const r=await addTherapist(n);if(!r.ok){toast(r.message||'저장하지 못했습니다');return;}safeRender();toast(`${n} 님을 추가했습니다 — 스케줄 표에는 그 날 치료사 이름을 눌러 [+ ${n}] 로 넣으세요`,5000);};
 function renderTreatPage(){const {year,month,ym}=pickYm(R.q);const docs=monthDocs(ym);
   let h=`<div class="daybar"><h1>치료 통계 · ${year}년 ${month}월</h1><div class="days" style="margin:0">${monthPills('treat',ym)}</div></div>`;
   if(!docs)return h+LOADING;const b=breakdown(docs);
   TREAT_COPY={ths:b.therapists,tables:b.month_,label:`${year}년 ${month}월`};setTimeout(tsPaint,0);   // 다시 그려져도 고른 칸 유지
   h+=`<div class="days"><span class="who small">표시 칸에 점(.)이 찍힌 내원 예약만 셉니다.</span><button class="pill" onclick="TREAT_OPEN=!TREAT_OPEN;render()">${TREAT_OPEN?'일자별 모두 접기':'일자별 모두 펼치기'}</button></div>
+    <details class="day-details" ${ROSTER_OPEN?'open':''} ontoggle="ROSTER_OPEN=this.open"><summary><strong>치료사 순서 · 추가 · 삭제</strong> <span class="who small">통계 표에 나오는 사람과 순서</span></summary>${rosterHtml()}</details>
     <h2 class="h2">월 합계</h2>
     ${b.therapists.length?`<div class="days"><span class="who small">내 치료 복사:</span>${b.therapists.map((t,i)=>`<button class="pill small" onclick="treatCopy(${i})">${esc(t.name)}</button>`).join('')}
       <label class="who small" style="margin-left:6px"><input type="checkbox" ${TREAT_ZERO?'checked':''} onchange="TREAT_ZERO=this.checked"> 0 도 포함</label></div>`:''}

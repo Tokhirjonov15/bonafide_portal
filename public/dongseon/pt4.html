@@ -475,6 +475,9 @@ const activeTh=()=>META.therapists.filter(t=>t.active!==false).slice().sort((a,b
 function thOfDay(ids,bookings){const has=new Set((bookings||[]).map(b=>b.therapistId));
   return (ids||[]).map(thById).filter(t=>t&&(t.active!==false||has.has(t.id))).map(t=>({id:t.id,name:t.name,color:t.color||'',single:!!t.single,inStats:t.inStats!==false}));}
 
+/* 통계 표의 치료사 칸 (2026-12-01 요청: 모든 직원이 나오게 + 순서를 직원이 정하게) — 명단(숨기지 않은, 한 칸 아닌 치료사)을 정한 순서(sortOrder)로 모두, 그 뒤에 명단엔 없지만 그 달 기록이 있는 사람(퇴사자 등) */
+function statThs(seen){const act=activeTh().filter(t=>!t.single).map(t=>({id:t.id,name:t.name}));return act.concat((seen||[]).filter(x=>!act.some(a=>a.id===x.id)));}
+
 /* ═════════ 하루 문서 ═════════ */
 function emptyDay(date){return {date,ym:ymOf(date),th:[],bookings:[],blocks:[],cancels:[],manual:[],note:'',nid:0};}
 function normDay(raw,date){const d=Object.assign(emptyDay(date),raw||{});['th','bookings','blocks','cancels','manual'].forEach(k=>{if(!Array.isArray(d[k]))d[k]=[];});d.date=date;d.ym=ymOf(date);return d;}
@@ -688,6 +691,7 @@ async function addTherapist(name){const n=clean(name,20);if(!n)return {ok:false,
     return {ok:true};},[{action:'create',entity:'therapists',entityId:'',after:{name:n}}]);
   return r.ok?{ok:true,value:{id}}:r;}
 const setThFlag=(id,k,v)=>commitMeta(m=>{const t=m.therapists.find(x=>x.id===id);if(!t)return {ok:false,message:'치료사를 찾지 못했습니다.'};t[k]=v;return {ok:true};},[{action:'update',entity:'therapists',entityId:String(id),after:{[k]:v}}]);
+const setThOrder=ids=>commitMeta(m=>{ids.forEach((id,i)=>{const t=m.therapists.find(x=>x.id===id);if(t)t.sortOrder=i+1;});return {ok:true};},[{action:'update',entity:'therapists',entityId:'order',after:{order:ids}}]);   // 통계 표 순서 (2026-12-01)
 async function saveConsult(date,tid,count){const n=Number(count);if(!Number.isInteger(n)||n<0||n>9999)return {ok:false,message:'숫자를 입력하세요.'};const ym=ymOf(date);
   return commitMeta(m=>{m.consults=m.consults||{};m.consults[ym]=m.consults[ym]||{};m.consults[ym][tid]=n;return {ok:true};},[{action:'update',entity:'month_consults',entityId:`${ym}:${tid}`,date,after:{count:n}}]);}
 
