@@ -212,7 +212,7 @@ function ReadPayWin($procId) {
 # v3.9 자동 업데이트 (2026-11-15) — PC 를 돌며 USB 로 다시 설치하지 않게. 30분마다 동선관리 사이트의 watcher.json(ver·sha256)을 보고,
 #  버전이 다르면 새 파일을 받아 ① sha256 ② 문법 ③ 파일 안 버전 표시가 json 과 같은지 확인한 뒤에만 이 파일을 바꾸고 같은 인수로 다시 시작한다.
 #  비밀번호(.secret)·토큰은 건드리지 않는다. 확인이 하나라도 틀리면 그대로 둔다(로그만)
-$MyVer = 'v4.2'   # v4.2: 녹음 프로그램을 작업 ClinicRec 의 경로에서도 찾고(감시와 다른 폴더에 설치된 PC), 진료실 PC 에 녹음 프로그램이 없으면 '없음'으로 알린다 (2026-11-26). v4.1: 진료 녹음 프로그램(clinic_rec.ps1)도 돌본다 — 사이트의 rec.json 으로 바꿔 주고, 멈추면 다시 띄우고, 상태를 하트비트에 싣는다 (2026-11-26). v4.0: 진료실 캡처 바(slip_capture.ps1)도 사이트의 capture.json 을 보고 바꿔 준다 (2026-11-17 [진료 캡처] 추가)
+$MyVer = 'v4.3'   # v4.3: 동명이인 — 이름만으로 다른 접수 문서에 차트번호를 덮어쓰지 않는다(DB 에이전트가 살아 있으면 이름 보충 생략, 이미 다른 접수에 쓴 차트번호는 새 접수에 붙이지 않음) (2026-12-01 이지현 13235·34116). v4.2: 녹음 프로그램을 작업 ClinicRec 의 경로에서도 찾고(감시와 다른 폴더에 설치된 PC), 진료실 PC 에 녹음 프로그램이 없으면 '없음'으로 알린다 (2026-11-26). v4.1: 진료 녹음 프로그램(clinic_rec.ps1)도 돌본다 — 사이트의 rec.json 으로 바꿔 주고, 멈추면 다시 띄우고, 상태를 하트비트에 싣는다 (2026-11-26). v4.0: 진료실 캡처 바(slip_capture.ps1)도 사이트의 capture.json 을 보고 바꿔 준다 (2026-11-17 [진료 캡처] 추가)
 $UpdBase = 'https://bonafide-portal.seoulgijibae.workers.dev/dongseon/bit'
 $script:UpdAt = (Get-Date).AddMinutes(-28)   # 시작 2분 뒤 첫 확인
 function SelfUpdate() {
@@ -680,6 +680,7 @@ function HandleCast($m, $force = $false) {
       $ls = LookupState $m.name
       $script:CastDocByName[$m.name] = $docId
       if ($ls.dup) { $fields.nameDup = $true; Log "cast $cname 접수번호 $($m.ocmNum): 동명이인 주의 — 같은 이름 차트번호 $($ls.count)개가 $DUP_MIN 분 안에 조회됨 → 차트번호 없이 전송(직원 확인)" }
+      elseif ($ls.rec -and $script:DocByMrn[$ls.rec.mrn] -and $script:DocByMrn[$ls.rec.mrn] -ne $docId) { $fields.nameDup = $true; Log "cast $cname 접수번호 $($m.ocmNum): 같은 이름의 차트번호가 오늘 이미 다른 접수에 쓰임 → 차트번호 없이 전송(동명이인일 수 있음, 직원 확인)" }   # v4.3
       elseif ($ls.rec) { foreach ($k in $LOOKUP_KEYS) { if ($ls.rec[$k]) { $fields[$k] = $ls.rec[$k] } }; $fields.lookupPc = $Pc; $script:SentHash[$docId] = (Hash $ls.rec); $script:SentMrn[$docId] = $ls.rec.mrn; $script:DocByMrn[$ls.rec.mrn] = $docId }
       elseif (-not $local) { Log "cast $cname 접수번호 $($m.ocmNum): 다른 PC($($m.fromIp))의 접수 — 인적정보 캐시 없음(이름만 전송)" }
       else { Log "cast $cname 접수번호 $($m.ocmNum): 인적정보 캐시 없음(이름만 전송)" }
@@ -843,6 +844,7 @@ while ($true) {
             if ($d -and $script:SentHash[$d] -ne $h) {
               $sent = $script:SentMrn[$d]
               if ($sent -and $sent -ne $rec.mrn) { Log "보충 건너뜀: $d 는 이미 다른 차트번호로 전송됨(동명이인 조회)"; $script:SentHash[$d] = $h }
+              elseif (-not $sent -and (AgentAlive)) { Log "보충 생략: $d — DB 에이전트가 차트번호를 쓴다(이름만으로 붙이지 않음)"; $script:SentHash[$d] = $h }   # v4.3: 2026-11-30 먼저 온 이지현(13235)을 접수 창에서 다시 열자 나중 온 이지현(34116)의 접수 문서에 13235 가 덮였다
               elseif (-not $sent -and (LookupState $rec.name).dup) { Log "보충 보류: $d 동명이인 후보가 여럿(직원 확인)"; $script:SentHash[$d] = $h }
               else {
                 $f = @{ lookupPc = $Pc; lastSeenAt = (NowIso); nameDup = $false }
