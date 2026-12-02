@@ -243,7 +243,7 @@ function ReadPayWin($procId) {
 # v3.9 자동 업데이트 (2026-11-15) — PC 를 돌며 USB 로 다시 설치하지 않게. 30분마다 동선관리 사이트의 watcher.json(ver·sha256)을 보고,
 #  버전이 다르면 새 파일을 받아 ① sha256 ② 문법 ③ 파일 안 버전 표시가 json 과 같은지 확인한 뒤에만 이 파일을 바꾸고 같은 인수로 다시 시작한다.
 #  비밀번호(.secret)·토큰은 건드리지 않는다. 확인이 하나라도 틀리면 그대로 둔다(로그만)
-$MyVer = 'v4.6'   # v4.6: 창 숨기기 — Windows 11 기본 터미널(Windows Terminal)은 -WindowStyle Hidden 을 무시해 감시 창이 화면에 떠 있고, 직원이 닫으면 감시가 꺼졌다가 작업이 5분 뒤 다시 띄웠다. 작업 BitPlusWatcher·SlipCapture·ClinicRec 의 실행을 conhost --headless 로 바꾸고(관리자 불필요), 감시는 바로 숨은 프로세스로 다시 시작한다. 자동 업데이트·메모리 정리 재시작도 창 없이. 캡처 바·녹음은 끊지 않고 다음 시작부터 (2026-12-02). v4.5: 감시 자신이 250MB 를 넘으면 스스로 다시 시작(메모리 정리) (2026-12-02 접수1 350MB). v4.4: PC 상태 점검(메모리·커밋·메모리 많이 쓰는 프로그램·비트 GDI/USER·화면 드라이버 재시작·가상 메모리 부족·강제 종료·C: 여유) 을 10분마다 하트비트에 싣는다 — 읽기만 함 (2026-12-01 데스크 PC 메모리 부족). v4.3: 동명이인 — 이름만으로 다른 접수 문서에 차트번호를 덮어쓰지 않는다(DB 에이전트가 살아 있으면 이름 보충 생략, 이미 다른 접수에 쓴 차트번호는 새 접수에 붙이지 않음) (2026-12-01 이지현 13235·34116). v4.2: 녹음 프로그램을 작업 ClinicRec 의 경로에서도 찾고(감시와 다른 폴더에 설치된 PC), 진료실 PC 에 녹음 프로그램이 없으면 '없음'으로 알린다 (2026-11-26). v4.1: 진료 녹음 프로그램(clinic_rec.ps1)도 돌본다 — 사이트의 rec.json 으로 바꿔 주고, 멈추면 다시 띄우고, 상태를 하트비트에 싣는다 (2026-11-26). v4.0: 진료실 캡처 바(slip_capture.ps1)도 사이트의 capture.json 을 보고 바꿔 준다 (2026-11-17 [진료 캡처] 추가)
+$MyVer = 'v4.7'   # v4.7: 같은 PC 의 옛 DB 에이전트(db2.8 전 — 스스로 못 바뀜)를 감시가 대신 새 판으로 바꿔 준다(접수1 db2.5·접수3 db2.2, PC 에 가지 않고) (2026-12-02). v4.6: 창 숨기기 — Windows 11 기본 터미널(Windows Terminal)은 -WindowStyle Hidden 을 무시해 감시 창이 화면에 떠 있고, 직원이 닫으면 감시가 꺼졌다가 작업이 5분 뒤 다시 띄웠다. 작업 BitPlusWatcher·SlipCapture·ClinicRec 의 실행을 conhost --headless 로 바꾸고(관리자 불필요), 감시는 바로 숨은 프로세스로 다시 시작한다. 자동 업데이트·메모리 정리 재시작도 창 없이. 캡처 바·녹음은 끊지 않고 다음 시작부터 (2026-12-02). v4.5: 감시 자신이 250MB 를 넘으면 스스로 다시 시작(메모리 정리) (2026-12-02 접수1 350MB). v4.4: PC 상태 점검(메모리·커밋·메모리 많이 쓰는 프로그램·비트 GDI/USER·화면 드라이버 재시작·가상 메모리 부족·강제 종료·C: 여유) 을 10분마다 하트비트에 싣는다 — 읽기만 함 (2026-12-01 데스크 PC 메모리 부족). v4.3: 동명이인 — 이름만으로 다른 접수 문서에 차트번호를 덮어쓰지 않는다(DB 에이전트가 살아 있으면 이름 보충 생략, 이미 다른 접수에 쓴 차트번호는 새 접수에 붙이지 않음) (2026-12-01 이지현 13235·34116). v4.2: 녹음 프로그램을 작업 ClinicRec 의 경로에서도 찾고(감시와 다른 폴더에 설치된 PC), 진료실 PC 에 녹음 프로그램이 없으면 '없음'으로 알린다 (2026-11-26). v4.1: 진료 녹음 프로그램(clinic_rec.ps1)도 돌본다 — 사이트의 rec.json 으로 바꿔 주고, 멈추면 다시 띄우고, 상태를 하트비트에 싣는다 (2026-11-26). v4.0: 진료실 캡처 바(slip_capture.ps1)도 사이트의 capture.json 을 보고 바꿔 준다 (2026-11-17 [진료 캡처] 추가)
 $UpdBase = 'https://bonafide-portal.seoulgijibae.workers.dev/dongseon/bit'
 $script:UpdAt = (Get-Date).AddMinutes(-28)   # 시작 2분 뒤 첫 확인
 function SelfUpdate() {
@@ -311,6 +311,38 @@ function MemRestart() {
 # v4.0 캡처 바 갱신 (2026-11-17) — 같은 폴더에 slip_capture.ps1 이 있는 PC(진료실)만. 30분마다 capture.json 의 sha256 과 내 파일이 다르면
 #  새 파일을 받아 ① sha256 ② 문법 확인 뒤 바꾸고(옛 파일 .bak), 떠 있는 캡처 바를 끈다 → 작업 SlipCapture 가 다시 띄운다(바로 시작, 실패해도 5분 안에).
 #  의사가 캡처 중일 수 있으니 캡처 로그가 2분 안에 쓰였으면(방금 캡처·올리기) 이번엔 건너뛰고 다음에 한다
+# v4.7 옛 DB 에이전트 살리기 (2026-12-02) — db2.8 전 에이전트는 스스로 바뀌지 못해 접수 PC 에 가서 update.txt 를 돌려야 했다(접수1 db2.5·접수3 db2.2).
+#  같은 PC·같은 사용자의 감시가 대신 바꾼다: 30분마다 작업 BitDbAgent(또는 시작 프로그램 BitDbAgent.vbs)의 파일 버전을 보고 db2.8 보다 낮을 때만
+#  agent.json 의 새 파일을 받아 ① sha256 ② 문법 ③ 파일 안 $VER 표시를 확인한 뒤 옛 에이전트를 끄고 바꾸고(옛 파일 .bak) 작업으로 다시 띄운다.
+#  db2.8 이상은 스스로 바뀌므로 건드리지 않는다. 비밀번호·상태 파일·작업 인수는 그대로(pc_update.ps1 과 같은 방식)
+$script:AgUpdAt = (Get-Date).AddMinutes(-26)   # 시작 4분 뒤 첫 확인
+function AgentVerNum($v) { $m = [regex]::Match([string]$v, 'db(\d+)\.(\d+)'); if ($m.Success) { return [int]$m.Groups[1].Value * 1000 + [int]$m.Groups[2].Value }; return -1 }
+function AgentRescue() {
+  if (((Get-Date) - $script:AgUpdAt).TotalMinutes -lt 30) { return }; $script:AgUpdAt = Get-Date
+  $path = ''; $how = ''; $vbs = ''
+  $t = Get-ScheduledTask -TaskName 'BitDbAgent' -ErrorAction SilentlyContinue | Select-Object -First 1
+  if ($t) { $a = [string](@($t.Actions)[0]).Arguments; $m = [regex]::Match($a, '-File\s+"([^"]+)"'); if (-not $m.Success) { $m = [regex]::Match($a, '-File\s+(\S+)') }
+    if ($m.Success -and (Test-Path -LiteralPath $m.Groups[1].Value)) { $path = $m.Groups[1].Value; $how = 'task' } }
+  if (-not $path) { $vbs = Join-Path ([Environment]::GetFolderPath('Startup')) 'BitDbAgent.vbs'
+    if (Test-Path $vbs) { $m = [regex]::Match([IO.File]::ReadAllText($vbs), '-File\s+""([^"]+)""'); if ($m.Success -and (Test-Path -LiteralPath $m.Groups[1].Value)) { $path = $m.Groups[1].Value; $how = 'vbs' } } }
+  if (-not $path) { return }   # 이 PC 에는 에이전트가 없다
+  $cur = ''; $vm = [regex]::Match([IO.File]::ReadAllText($path), "\`$VER = '([^']+)'"); if ($vm.Success) { $cur = $vm.Groups[1].Value }
+  $n = AgentVerNum $cur; if ($n -lt 0 -or $n -ge (AgentVerNum 'db2.8')) { return }   # 버전을 모르거나 스스로 바뀌는 판이면 그대로
+  $j = Invoke-RestMethod -TimeoutSec 20 -Uri "$UpdBase/agent.json?t=$([DateTime]::Now.Ticks)"
+  if (-not $j.ver -or -not $j.sha256) { return }
+  $tmp = "$path.new"
+  Invoke-WebRequest -UseBasicParsing -TimeoutSec 60 -Uri "$UpdBase/bit_db_agent.ps1?v=$($j.ver)" -OutFile $tmp
+  if ((Get-FileHash $tmp -Algorithm SHA256).Hash -ne ([string]$j.sha256).ToUpper()) { Log "옛 에이전트 바꾸기 건너뜀: 받은 파일 확인값이 다름 ($($j.ver))"; Remove-Item $tmp -Force -ErrorAction SilentlyContinue; return }
+  $txt = [IO.File]::ReadAllText($tmp, [Text.Encoding]::UTF8); $pe = $null; [void][System.Management.Automation.Language.Parser]::ParseInput($txt, [ref]$null, [ref]$pe)
+  if ($pe.Count -or $txt -notmatch ("\`$VER = '" + [regex]::Escape([string]$j.ver) + "'")) { Log "옛 에이전트 바꾸기 건너뜀: 받은 파일이 올바르지 않음 ($($j.ver))"; Remove-Item $tmp -Force -ErrorAction SilentlyContinue; return }
+  $pat = '-File\s+"?' + [regex]::Escape($path)
+  Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" -ErrorAction SilentlyContinue | Where-Object { $_.ProcessId -ne $PID -and $_.CommandLine -match $pat } | ForEach-Object { try { Stop-Process -Id $_.ProcessId -Force } catch {} }
+  Start-Sleep -Milliseconds 800
+  Copy-Item $path "$path.bak" -Force -ErrorAction SilentlyContinue; Move-Item $tmp $path -Force
+  if ($how -eq 'task') { try { Start-ScheduledTask -TaskName 'BitDbAgent' -ErrorAction Stop } catch {} } else { Start-Process wscript.exe -ArgumentList "`"$vbs`"" }   # 새 에이전트(db3.4~)가 작업을 창 없이로 바꾸고 숨은 프로세스로 다시 시작한다
+  $script:AgNote = "$(Get-Date -Format 'MM-dd HH:mm') $cur→$($j.ver)"
+  Log "옛 DB 에이전트 바꿈: $cur → $($j.ver) ($path, 옛 파일 .bak) — 이제부터 스스로 바뀐다"
+}
 $script:CapUpdAt = (Get-Date).AddMinutes(-27)   # 시작 3분 뒤 첫 확인
 function CapSync() {
   if (((Get-Date) - $script:CapUpdAt).TotalMinutes -lt 30) { return }; $script:CapUpdAt = Get-Date
@@ -816,7 +848,7 @@ while ($true) {
       if (((Get-Date) - $lastBeat).TotalSeconds -ge $hbSec -or $open -ne $lastOpen -or $docOpen -ne $lastDocOpen) {
         # 자가 진단 필드: ver·시작 시각·가동 시간·PID·마지막 오류·이번 구간 최장 주기·로그 끝 5줄 (이름은 로그에 없음) — 동선관리 pill 툴팁과 원격 점검용
         $hb = @{ pc = $Pc; lastSeen = (NowIso); bitOpen = $open; doctorOpen = $docOpen; cast = ($null -ne $listener); ip = ($script:MyIps -join ',')
-                 ver = $MyVer; headless = [bool]$script:Headless; noteOff = [bool]$NoNote; noteGlp = [bool]$NoteGlp; agentOk = [bool]$script:AgentOk; startedAt = $script:StartedAt; uptimeSec = [int]((Get-Date) - [DateTime]::Parse($script:StartedAt)).TotalSeconds; procId = [int]$PID
+                 ver = $MyVer; headless = [bool]$script:Headless; agNote = [string]$script:AgNote; noteOff = [bool]$NoNote; noteGlp = [bool]$NoteGlp; agentOk = [bool]$script:AgentOk; startedAt = $script:StartedAt; uptimeSec = [int]((Get-Date) - [DateTime]::Parse($script:StartedAt)).TotalSeconds; procId = [int]$PID
                  lastErr = $script:LastErr; lastErrAt = $script:LastErrAt; cycMaxMs = [int]$script:CycMax; logTail = (LogTail 5) }
         try { RecLocate } catch {}
         if (Test-Path $RecFile) { try { $rs = RecStatus; foreach ($k in @($rs.Keys)) { $hb[$k] = $rs[$k] } } catch { Log "녹음 상태 읽기 오류: $($_.Exception.Message)" } }   # v4.1
@@ -940,6 +972,7 @@ while ($true) {
   if ($cycMs -gt 10000) { Log "느린 주기: ${cycMs}ms (창 읽기 또는 네트워크 지연)" }
   try { SelfUpdate } catch { Log "자동 업데이트 확인 실패: $($_.Exception.Message)" }
   try { MemRestart } catch { Log "메모리 정리 실패: $($_.Exception.Message)" }   # v4.5
+  try { AgentRescue } catch { Log "옛 에이전트 바꾸기 실패: $($_.Exception.Message)" }   # v4.7
   try { CapSync } catch { Log "캡처 바 업데이트 확인 실패: $($_.Exception.Message)" }   # v4.0
   try { RecLocate } catch {}
   try { RecSync } catch { Log "녹음 프로그램 업데이트 확인 실패: $($_.Exception.Message)" }   # v4.1
