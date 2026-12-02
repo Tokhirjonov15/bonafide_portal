@@ -243,7 +243,7 @@ function ReadPayWin($procId) {
 # v3.9 자동 업데이트 (2026-11-15) — PC 를 돌며 USB 로 다시 설치하지 않게. 30분마다 동선관리 사이트의 watcher.json(ver·sha256)을 보고,
 #  버전이 다르면 새 파일을 받아 ① sha256 ② 문법 ③ 파일 안 버전 표시가 json 과 같은지 확인한 뒤에만 이 파일을 바꾸고 같은 인수로 다시 시작한다.
 #  비밀번호(.secret)·토큰은 건드리지 않는다. 확인이 하나라도 틀리면 그대로 둔다(로그만)
-$MyVer = 'v4.4'   # v4.4: PC 상태 점검(메모리·커밋·메모리 많이 쓰는 프로그램·비트 GDI/USER·화면 드라이버 재시작·가상 메모리 부족·강제 종료·C: 여유) 을 10분마다 하트비트에 싣는다 — 읽기만 함 (2026-12-01 데스크 PC 메모리 부족). v4.3: 동명이인 — 이름만으로 다른 접수 문서에 차트번호를 덮어쓰지 않는다(DB 에이전트가 살아 있으면 이름 보충 생략, 이미 다른 접수에 쓴 차트번호는 새 접수에 붙이지 않음) (2026-12-01 이지현 13235·34116). v4.2: 녹음 프로그램을 작업 ClinicRec 의 경로에서도 찾고(감시와 다른 폴더에 설치된 PC), 진료실 PC 에 녹음 프로그램이 없으면 '없음'으로 알린다 (2026-11-26). v4.1: 진료 녹음 프로그램(clinic_rec.ps1)도 돌본다 — 사이트의 rec.json 으로 바꿔 주고, 멈추면 다시 띄우고, 상태를 하트비트에 싣는다 (2026-11-26). v4.0: 진료실 캡처 바(slip_capture.ps1)도 사이트의 capture.json 을 보고 바꿔 준다 (2026-11-17 [진료 캡처] 추가)
+$MyVer = 'v4.5'   # v4.5: 감시 자신이 250MB 를 넘으면 스스로 다시 시작(메모리 정리) (2026-12-02 접수1 350MB). v4.4: PC 상태 점검(메모리·커밋·메모리 많이 쓰는 프로그램·비트 GDI/USER·화면 드라이버 재시작·가상 메모리 부족·강제 종료·C: 여유) 을 10분마다 하트비트에 싣는다 — 읽기만 함 (2026-12-01 데스크 PC 메모리 부족). v4.3: 동명이인 — 이름만으로 다른 접수 문서에 차트번호를 덮어쓰지 않는다(DB 에이전트가 살아 있으면 이름 보충 생략, 이미 다른 접수에 쓴 차트번호는 새 접수에 붙이지 않음) (2026-12-01 이지현 13235·34116). v4.2: 녹음 프로그램을 작업 ClinicRec 의 경로에서도 찾고(감시와 다른 폴더에 설치된 PC), 진료실 PC 에 녹음 프로그램이 없으면 '없음'으로 알린다 (2026-11-26). v4.1: 진료 녹음 프로그램(clinic_rec.ps1)도 돌본다 — 사이트의 rec.json 으로 바꿔 주고, 멈추면 다시 띄우고, 상태를 하트비트에 싣는다 (2026-11-26). v4.0: 진료실 캡처 바(slip_capture.ps1)도 사이트의 capture.json 을 보고 바꿔 준다 (2026-11-17 [진료 캡처] 추가)
 $UpdBase = 'https://bonafide-portal.seoulgijibae.workers.dev/dongseon/bit'
 $script:UpdAt = (Get-Date).AddMinutes(-28)   # 시작 2분 뒤 첫 확인
 function SelfUpdate() {
@@ -262,6 +262,21 @@ function SelfUpdate() {
   $m = [regex]::Match($cl, '^\s*("[^"]+"|\S+)\s*(.*)$')
   try { $script:Mtx.ReleaseMutex() } catch {}
   if ($m.Success) { Start-Process -FilePath ($m.Groups[1].Value.Trim('"')) -ArgumentList $m.Groups[2].Value -WindowStyle Hidden }   # 실패해도 작업 스케줄러가 5분 안에 다시 띄운다
+  exit 0
+}
+# v4.5 메모리 정리 (2026-12-02): 감시가 하루 이틀 돌면 UIAutomation 때문에 100MB → 350MB 까지 불어난다(접수1 350MB · 8GB PC 의 4%).
+#  10분마다 보고 250MB 를 넘었고 진료실 처방 칸을 2분 넘게 안 바꿨으면 스스로 다시 시작한다(자동 업데이트와 같은 방법 — 작업 스케줄러가 받쳐 줌)
+$script:MemChkAt = Get-Date
+function MemRestart() {
+  if (((Get-Date) - $script:MemChkAt).TotalMinutes -lt 10) { return }; $script:MemChkAt = Get-Date
+  $mb = [int]((Get-Process -Id $PID).WorkingSet64 / 1MB); if ($mb -lt 250) { return }
+  if ($script:NoteMrnAt -and ((Get-Date) - $script:NoteMrnAt).TotalSeconds -lt 120) { return }
+  try { NoteFlush } catch {}
+  Log "메모리 정리: 감시가 ${mb}MB 를 써서 다시 시작합니다"
+  $cl = [string](Get-CimInstance Win32_Process -Filter "ProcessId=$PID").CommandLine
+  $m = [regex]::Match($cl, '^\s*("[^"]+"|\S+)\s*(.*)$')
+  try { $script:Mtx.ReleaseMutex() } catch {}
+  if ($m.Success) { Start-Process -FilePath ($m.Groups[1].Value.Trim('"')) -ArgumentList $m.Groups[2].Value -WindowStyle Hidden }
   exit 0
 }
 # v4.0 캡처 바 갱신 (2026-11-17) — 같은 폴더에 slip_capture.ps1 이 있는 PC(진료실)만. 30분마다 capture.json 의 sha256 과 내 파일이 다르면
@@ -894,6 +909,7 @@ while ($true) {
   $cycMs = [int]((Get-Date) - $cycStart).TotalMilliseconds; if ($cycMs -gt $script:CycMax) { $script:CycMax = $cycMs }
   if ($cycMs -gt 10000) { Log "느린 주기: ${cycMs}ms (창 읽기 또는 네트워크 지연)" }
   try { SelfUpdate } catch { Log "자동 업데이트 확인 실패: $($_.Exception.Message)" }
+  try { MemRestart } catch { Log "메모리 정리 실패: $($_.Exception.Message)" }   # v4.5
   try { CapSync } catch { Log "캡처 바 업데이트 확인 실패: $($_.Exception.Message)" }   # v4.0
   try { RecLocate } catch {}
   try { RecSync } catch { Log "녹음 프로그램 업데이트 확인 실패: $($_.Exception.Message)" }   # v4.1
