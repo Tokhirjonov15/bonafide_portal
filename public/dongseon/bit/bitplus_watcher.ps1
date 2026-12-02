@@ -243,7 +243,7 @@ function ReadPayWin($procId) {
 # v3.9 자동 업데이트 (2026-11-15) — PC 를 돌며 USB 로 다시 설치하지 않게. 30분마다 동선관리 사이트의 watcher.json(ver·sha256)을 보고,
 #  버전이 다르면 새 파일을 받아 ① sha256 ② 문법 ③ 파일 안 버전 표시가 json 과 같은지 확인한 뒤에만 이 파일을 바꾸고 같은 인수로 다시 시작한다.
 #  비밀번호(.secret)·토큰은 건드리지 않는다. 확인이 하나라도 틀리면 그대로 둔다(로그만)
-$MyVer = 'v4.5'   # v4.5: 감시 자신이 250MB 를 넘으면 스스로 다시 시작(메모리 정리) (2026-12-02 접수1 350MB). v4.4: PC 상태 점검(메모리·커밋·메모리 많이 쓰는 프로그램·비트 GDI/USER·화면 드라이버 재시작·가상 메모리 부족·강제 종료·C: 여유) 을 10분마다 하트비트에 싣는다 — 읽기만 함 (2026-12-01 데스크 PC 메모리 부족). v4.3: 동명이인 — 이름만으로 다른 접수 문서에 차트번호를 덮어쓰지 않는다(DB 에이전트가 살아 있으면 이름 보충 생략, 이미 다른 접수에 쓴 차트번호는 새 접수에 붙이지 않음) (2026-12-01 이지현 13235·34116). v4.2: 녹음 프로그램을 작업 ClinicRec 의 경로에서도 찾고(감시와 다른 폴더에 설치된 PC), 진료실 PC 에 녹음 프로그램이 없으면 '없음'으로 알린다 (2026-11-26). v4.1: 진료 녹음 프로그램(clinic_rec.ps1)도 돌본다 — 사이트의 rec.json 으로 바꿔 주고, 멈추면 다시 띄우고, 상태를 하트비트에 싣는다 (2026-11-26). v4.0: 진료실 캡처 바(slip_capture.ps1)도 사이트의 capture.json 을 보고 바꿔 준다 (2026-11-17 [진료 캡처] 추가)
+$MyVer = 'v4.6'   # v4.6: 창 숨기기 — Windows 11 기본 터미널(Windows Terminal)은 -WindowStyle Hidden 을 무시해 감시 창이 화면에 떠 있고, 직원이 닫으면 감시가 꺼졌다가 작업이 5분 뒤 다시 띄웠다. 작업 BitPlusWatcher·SlipCapture·ClinicRec 의 실행을 conhost --headless 로 바꾸고(관리자 불필요), 감시는 바로 숨은 프로세스로 다시 시작한다. 자동 업데이트·메모리 정리 재시작도 창 없이. 캡처 바·녹음은 끊지 않고 다음 시작부터 (2026-12-02). v4.5: 감시 자신이 250MB 를 넘으면 스스로 다시 시작(메모리 정리) (2026-12-02 접수1 350MB). v4.4: PC 상태 점검(메모리·커밋·메모리 많이 쓰는 프로그램·비트 GDI/USER·화면 드라이버 재시작·가상 메모리 부족·강제 종료·C: 여유) 을 10분마다 하트비트에 싣는다 — 읽기만 함 (2026-12-01 데스크 PC 메모리 부족). v4.3: 동명이인 — 이름만으로 다른 접수 문서에 차트번호를 덮어쓰지 않는다(DB 에이전트가 살아 있으면 이름 보충 생략, 이미 다른 접수에 쓴 차트번호는 새 접수에 붙이지 않음) (2026-12-01 이지현 13235·34116). v4.2: 녹음 프로그램을 작업 ClinicRec 의 경로에서도 찾고(감시와 다른 폴더에 설치된 PC), 진료실 PC 에 녹음 프로그램이 없으면 '없음'으로 알린다 (2026-11-26). v4.1: 진료 녹음 프로그램(clinic_rec.ps1)도 돌본다 — 사이트의 rec.json 으로 바꿔 주고, 멈추면 다시 띄우고, 상태를 하트비트에 싣는다 (2026-11-26). v4.0: 진료실 캡처 바(slip_capture.ps1)도 사이트의 capture.json 을 보고 바꿔 준다 (2026-11-17 [진료 캡처] 추가)
 $UpdBase = 'https://bonafide-portal.seoulgijibae.workers.dev/dongseon/bit'
 $script:UpdAt = (Get-Date).AddMinutes(-28)   # 시작 2분 뒤 첫 확인
 function SelfUpdate() {
@@ -258,11 +258,44 @@ function SelfUpdate() {
   if ($pe.Count -or $txt -notmatch ("\`$MyVer = '" + [regex]::Escape([string]$j.ver) + "'")) { Log "자동 업데이트 건너뜀: 받은 파일이 올바르지 않음 ($($j.ver))"; Remove-Item $tmp -Force -ErrorAction SilentlyContinue; return }
   $me = $PSCommandPath; Copy-Item $me "$me.bak" -Force -ErrorAction SilentlyContinue; Move-Item $tmp $me -Force
   Log "자동 업데이트: $MyVer → $($j.ver) — 다시 시작합니다"
+  RestartMe "자동 업데이트 $($j.ver)"   # v4.6: conhost --headless 로(창 없이)
+}
+# v4.6 창 숨기기 (2026-12-02) — Windows 11 은 기본 터미널이 Windows Terminal 이라 작업이 'powershell -WindowStyle Hidden' 으로 띄워도 창이 그대로 보인다.
+#  직원이 그 창을 닫으면 감시도 꺼지고 작업(5분마다 생존 확인)이 다시 띄워 '닫아도 또 뜬다'. conhost.exe --headless 로 띄우면 창을 아예 만들지 않는다(Windows 10 1809 이상).
+#  이 사용자 자신의 작업이라 관리자 권한 없이 바꿀 수 있다(2026-12-02 개발 PC 에서 시험). bit_db_agent.ps1 db3.4 와 같은 방식
+$Conhost = Join-Path $env:SystemRoot 'System32\conhost.exe'
+$PsExe = Join-Path $PSHOME 'powershell.exe'
+function HeadlessOk() { return ([Environment]::OSVersion.Version.Build -ge 17763 -and (Test-Path $Conhost)) }
+function HideTask($name) {   # 작업의 실행 파일이 powershell 이면 conhost --headless 로 바꾼다. 바꿨으면 $true
+  if (-not (HeadlessOk)) { return $false }
+  $t = Get-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue | Select-Object -First 1; if (-not $t) { return $false }
+  $a = @($t.Actions)[0]; if (-not $a -or ([IO.Path]::GetFileName([string]$a.Execute) -notmatch '^powershell(\.exe)?$')) { return $false }
+  $exe = [string]$a.Execute; if ($exe -notmatch '\\') { $exe = $PsExe }
+  $p = @{ Execute = $Conhost; Argument = ("--headless `"$exe`" " + [string]$a.Arguments) }; if ($a.WorkingDirectory) { $p.WorkingDirectory = [string]$a.WorkingDirectory }
+  Set-ScheduledTask -TaskName $t.TaskName -TaskPath $t.TaskPath -Action (New-ScheduledTaskAction @p) -ErrorAction Stop | Out-Null
+  return $true
+}
+function RestartMe($why) {   # 같은 인수로 다시 시작(가능하면 창 없이) 후 이 프로세스는 끝낸다 — 자동 업데이트·메모리 정리·창 숨기기가 함께 쓴다
   $cl = [string](Get-CimInstance Win32_Process -Filter "ProcessId=$PID").CommandLine
   $m = [regex]::Match($cl, '^\s*("[^"]+"|\S+)\s*(.*)$')
   try { $script:Mtx.ReleaseMutex() } catch {}
-  if ($m.Success) { Start-Process -FilePath ($m.Groups[1].Value.Trim('"')) -ArgumentList $m.Groups[2].Value -WindowStyle Hidden }   # 실패해도 작업 스케줄러가 5분 안에 다시 띄운다
+  Log "다시 시작: $why$(if (HeadlessOk) { ' (창 없이)' })"
+  if ($m.Success) {
+    if (HeadlessOk) { Start-Process -FilePath $Conhost -ArgumentList ("--headless `"$PsExe`" " + $m.Groups[2].Value) }
+    else { Start-Process -FilePath $PsExe -ArgumentList $m.Groups[2].Value -WindowStyle Hidden } }   # 실패해도 작업 스케줄러가 5분 안에 다시 띄운다
   exit 0
+}
+$script:Headless = $false
+function HideMe() {
+  $par = $null; try { $pp = (Get-CimInstance Win32_Process -Filter "ProcessId=$PID").ParentProcessId; $par = Get-CimInstance Win32_Process -Filter "ProcessId=$pp" } catch {}
+  $script:Headless = [bool]($par -and $par.Name -eq 'conhost.exe' -and [string]$par.CommandLine -match '--headless')
+  foreach ($n in 'SlipCapture', 'ClinicRec') {   # 캡처 바·녹음은 지금 끊지 않는다 — 다음 시작(로그온·업데이트·멈춤 복구)부터 창 없이
+    try { if (HideTask $n) { Log "작업 $n → conhost --headless (다음 시작부터 창 없이)" } } catch { Log "작업 $n 창 숨기기 실패: $($_.Exception.Message)" } }
+  $changed = $false
+  try { $changed = HideTask 'BitPlusWatcher' } catch { Log "작업 BitPlusWatcher 창 숨기기 실패: $($_.Exception.Message)" }
+  if (-not $changed) { return }
+  Log "작업 BitPlusWatcher → conhost --headless (창 없이 실행)로 바꿈"
+  if (-not $script:Headless) { RestartMe '창을 없애려고' }
 }
 # v4.5 메모리 정리 (2026-12-02): 감시가 하루 이틀 돌면 UIAutomation 때문에 100MB → 350MB 까지 불어난다(접수1 350MB · 8GB PC 의 4%).
 #  10분마다 보고 250MB 를 넘었고 진료실 처방 칸을 2분 넘게 안 바꿨으면 스스로 다시 시작한다(자동 업데이트와 같은 방법 — 작업 스케줄러가 받쳐 줌)
@@ -273,11 +306,7 @@ function MemRestart() {
   if ($script:NoteMrnAt -and ((Get-Date) - $script:NoteMrnAt).TotalSeconds -lt 120) { return }
   try { NoteFlush } catch {}
   Log "메모리 정리: 감시가 ${mb}MB 를 써서 다시 시작합니다"
-  $cl = [string](Get-CimInstance Win32_Process -Filter "ProcessId=$PID").CommandLine
-  $m = [regex]::Match($cl, '^\s*("[^"]+"|\S+)\s*(.*)$')
-  try { $script:Mtx.ReleaseMutex() } catch {}
-  if ($m.Success) { Start-Process -FilePath ($m.Groups[1].Value.Trim('"')) -ArgumentList $m.Groups[2].Value -WindowStyle Hidden }
-  exit 0
+  RestartMe "메모리 ${mb}MB"   # v4.6: 창 없이
 }
 # v4.0 캡처 바 갱신 (2026-11-17) — 같은 폴더에 slip_capture.ps1 이 있는 PC(진료실)만. 30분마다 capture.json 의 sha256 과 내 파일이 다르면
 #  새 파일을 받아 ① sha256 ② 문법 확인 뒤 바꾸고(옛 파일 .bak), 떠 있는 캡처 바를 끈다 → 작업 SlipCapture 가 다시 띄운다(바로 시작, 실패해도 5분 안에).
@@ -745,6 +774,7 @@ function HandleCast($m, $force = $false) {
 }
 
 # ── 메인 루프 ──
+HideMe   # v4.6 — 창이 보이는 옛 방식으로 떴으면 작업을 고치고 숨은 프로세스로 다시 시작(캐스트 포트를 열기 전에)
 Log "시작 $($MyVer): PC=$Pc$(if ($NoNote) { '  (처방 보내기 끔 — 열람용 PC)' } elseif ($NoteGlp) { '  (마운자로·위고비 처방만 보냄)' })  cast TCP $CastPort  패널 주기=${PollSec}s  처방 머리글=$RX_HEAD  내 IP=$($script:MyIps -join ',')"
 try { $hadRt = [bool]$script:Refresh; $null = FbToken; if ($hadRt -and $script:Tok) { Log "저장된 세션(토큰)으로 시작 — 비밀번호 로그인 생략" } } catch { Log "$_"; Start-Sleep 30 }
 $listener = $null
@@ -786,7 +816,7 @@ while ($true) {
       if (((Get-Date) - $lastBeat).TotalSeconds -ge $hbSec -or $open -ne $lastOpen -or $docOpen -ne $lastDocOpen) {
         # 자가 진단 필드: ver·시작 시각·가동 시간·PID·마지막 오류·이번 구간 최장 주기·로그 끝 5줄 (이름은 로그에 없음) — 동선관리 pill 툴팁과 원격 점검용
         $hb = @{ pc = $Pc; lastSeen = (NowIso); bitOpen = $open; doctorOpen = $docOpen; cast = ($null -ne $listener); ip = ($script:MyIps -join ',')
-                 ver = $MyVer; noteOff = [bool]$NoNote; noteGlp = [bool]$NoteGlp; agentOk = [bool]$script:AgentOk; startedAt = $script:StartedAt; uptimeSec = [int]((Get-Date) - [DateTime]::Parse($script:StartedAt)).TotalSeconds; procId = [int]$PID
+                 ver = $MyVer; headless = [bool]$script:Headless; noteOff = [bool]$NoNote; noteGlp = [bool]$NoteGlp; agentOk = [bool]$script:AgentOk; startedAt = $script:StartedAt; uptimeSec = [int]((Get-Date) - [DateTime]::Parse($script:StartedAt)).TotalSeconds; procId = [int]$PID
                  lastErr = $script:LastErr; lastErrAt = $script:LastErrAt; cycMaxMs = [int]$script:CycMax; logTail = (LogTail 5) }
         try { RecLocate } catch {}
         if (Test-Path $RecFile) { try { $rs = RecStatus; foreach ($k in @($rs.Keys)) { $hb[$k] = $rs[$k] } } catch { Log "녹음 상태 읽기 오류: $($_.Exception.Message)" } }   # v4.1

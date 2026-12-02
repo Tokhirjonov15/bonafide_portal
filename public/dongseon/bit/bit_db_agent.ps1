@@ -59,7 +59,7 @@ $script:Mtx = New-Object System.Threading.Mutex($false, "Local\BonafideBitDbAgen
 $own = $false; try { $own = $script:Mtx.WaitOne(0) } catch [System.Threading.AbandonedMutexException] { $own = $true }
 if (-not $own) { exit }
 try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch {}
-$VER = 'db3.3'   # 3.3: 전송 담당이 아니어도 처방 문서의 보험(insNm)·의료급여 정액 구분(fre)만은 쓴다 — 담당 PC 가 옛 버전(db2.7 미만)이면 fre 가 없어 보호1종 1,500원이 1,000원으로 예상됐다(2026-11-28 문종선 13573). 3.2: 날짜별 접수 인원·초/재진(OcmDgsNfs)을 비트 DB 에서 직접 세어 bitRx/_nfs_YYYY-MM — 동선관리 접수 구분 통계 (2026-11-24: 접수창 화면값에 의존하다 11/9·11~14 가 빠짐). 3.1: 급여 도수 '4회부터 가능'(2026-11-21 원무 기준) — 오늘 전까지 기본물리치료 3일 이상이면 오늘이 4번째라 가능. 공단부담금 유무(100/100)·주사 동시 진행은 상관없음. 3.0: 3.0: 급여 도수는 전송 담당이 아닌 PC 도 계산(담당 PC 가 옛 버전이어도 보이게). 2.9: 급여 도수 선행조건(2026-11-20 요청) — 오늘 온 환자(일반·자보 빼고)마다 오늘 접수 보험과 같은 보험 내원만 세어 첫 기본물리치료부터 14일 이상 + 기본물리치료 4일 이상인지 → bitRx/_gd. 부위는 보지 않는다. 2.8: 2.8: 자동 업데이트 — 30분마다 사이트의 agent.json(ver·sha256)을 보고 새 버전이면 받아서 확인(sha256·문법·버전 표시) 뒤 스스로 바꾸고 다시 시작한다. 접수 PC 를 돌며 재설치하지 않게 (2026-11-15). 2.7: 처방 문서에 OcmFreRsn(fre) — 의료급여 1·2종 본인부담 정액: Y 면 1,000원, N 이고 AL(원내 주사·약)이 있으면 1,500원, 아니면 1,000원 — 동선관리 예상 본인부담에 쓴다(2026-11-14 강원종 33482). 2.6: 비트가 RTF 로 저장한 차팅을 글자로 바꿔 슬립·동의서에 (2026-11-11 33782). 2.5: 비트에 저장된 원장님 차팅(EmrInf)으로 슬립 문서(bitNote)를 채우고 고친다 — 진료실 PC 감시가 못 보낸 환자도 슬립이 뜨고, 다른 PC 에서 고쳐 저장한 기록도 슬립에 반영 (2026-11-05 강원종 33482).
+$VER = 'db3.4'   # 3.4: 바뀐 것만 읽기 — 매 주기 '변화 지문'(한 줄짜리 COUNT·CHECKSUM, 1~4ms)만 보고, 바뀌었을 때만 오늘 행 전체를 읽어 처리한다(옛 PC 부담·대기 PC 13대의 반복 조회 줄임). 놓침 방지로 접수 30초·나머지 2분마다는 그대로 전체 확인. LEFT(날짜,8)= 조건을 범위 조건으로(인덱스 사용, 18ms→1ms). 창 숨기기 — Windows 11 기본 터미널(Windows Terminal)은 -WindowStyle Hidden 을 무시해 창이 떠 있고 닫으면 에이전트가 꺼졌다가 작업이 다시 띄웠다 → 내 작업을 conhost --headless 로 바꾸고 숨은 프로세스로 다시 시작 (2026-12-02). 3.3: 전송 담당이 아니어도 처방 문서의 보험(insNm)·의료급여 정액 구분(fre)만은 쓴다 — 담당 PC 가 옛 버전(db2.7 미만)이면 fre 가 없어 보호1종 1,500원이 1,000원으로 예상됐다(2026-11-28 문종선 13573). 3.2: 날짜별 접수 인원·초/재진(OcmDgsNfs)을 비트 DB 에서 직접 세어 bitRx/_nfs_YYYY-MM — 동선관리 접수 구분 통계 (2026-11-24: 접수창 화면값에 의존하다 11/9·11~14 가 빠짐). 3.1: 급여 도수 '4회부터 가능'(2026-11-21 원무 기준) — 오늘 전까지 기본물리치료 3일 이상이면 오늘이 4번째라 가능. 공단부담금 유무(100/100)·주사 동시 진행은 상관없음. 3.0: 3.0: 급여 도수는 전송 담당이 아닌 PC 도 계산(담당 PC 가 옛 버전이어도 보이게). 2.9: 급여 도수 선행조건(2026-11-20 요청) — 오늘 온 환자(일반·자보 빼고)마다 오늘 접수 보험과 같은 보험 내원만 세어 첫 기본물리치료부터 14일 이상 + 기본물리치료 4일 이상인지 → bitRx/_gd. 부위는 보지 않는다. 2.8: 2.8: 자동 업데이트 — 30분마다 사이트의 agent.json(ver·sha256)을 보고 새 버전이면 받아서 확인(sha256·문법·버전 표시) 뒤 스스로 바꾸고 다시 시작한다. 접수 PC 를 돌며 재설치하지 않게 (2026-11-15). 2.7: 처방 문서에 OcmFreRsn(fre) — 의료급여 1·2종 본인부담 정액: Y 면 1,000원, N 이고 AL(원내 주사·약)이 있으면 1,500원, 아니면 1,000원 — 동선관리 예상 본인부담에 쓴다(2026-11-14 강원종 33482). 2.6: 비트가 RTF 로 저장한 차팅을 글자로 바꿔 슬립·동의서에 (2026-11-11 33782). 2.5: 비트에 저장된 원장님 차팅(EmrInf)으로 슬립 문서(bitNote)를 채우고 고친다 — 진료실 PC 감시가 못 보낸 환자도 슬립이 뜨고, 다른 PC 에서 고쳐 저장한 기록도 슬립에 반영 (2026-11-05 강원종 33482).
 # 2.4: 처방 문서에 그 접수의 보험(insNm = OcmInsCod 이름) — 예상 본인부담이 다른 접수·보드 카드의 보험으로 계산되던 것(2026-11-03 정혁 18945 '일반'으로 15,400원 차이).
 # 2.3: 2.3: 처방 줄마다 비트 구분(itm = OdrItmCod 03…=@투약, sot = OdrSotCod MED·INJ·PT…) — 동의서 처방내역이 먹는 약을 이름 대신 비트 구분으로 가린다 (2026-11-02, bit_db_find_kind 차트 30277).
 # 2.2: 자보 — 오늘 온 자보 이력 환자 전원의 상태(all: 첫 내원·경과일·기본물리치료 일수·조건·오늘 자보 접수 여부)를 올려 동선관리가 언제든 보여 줌, 오늘 다른 보험으로 접수돼도 포함, 두 개 뜨지 않게 (2026-11-02). 2.1: 자동차보험 급여 도수 가능 환자(자보 첫 내원 14일 이상 + 기본물리치료 4일 이상, 조건 만족 뒤 3번 내원) → bitRx/_jabo — 진료실 캡처 바가 팝업 (2026-10-30). 2.0: 총 본인부담(OrpInf.OrpTotOwn)을 처방 문서 own 으로 — 동의서·처방내역의 환자부담금 (2026-10-28).1.9: 서류 발급 태블릿의 내원 날짜 요청(bitIntake/ask_…)에 비트 접수 날짜로 답함. 한 접수번호에 보험이 다른 행이 둘 이상이면(일반 + 건강보험) 두 번째 보험도 따로 보낸다 — 예전엔 같은 접수번호 행을 조인 중복으로 보고 버려 카드가 하나만 생겼다 (2026-10-26).1.8: 동료 에이전트를 10분마다 망에서 다시 찾음(접수 PC IP 가 바뀌어도 전송 담당이 하나만, 2026-10-25). 1.7: 빠진 접수 보충 — 재시작(시작 스냅샷)·대기 PC 시절에 '보낸 것으로' 넘긴 접수를 담당이 되면 Firestore 에 실제로 있는지 한 번 확인하고, 없으면 보낸다 (2026-10-25: 권루아 접수가 동선관리에 안 뜸).1.6: 처방 줄마다 급여구분(ins) — 계산 전(0원)에도 동선관리에 급/비 (2026-10-14).1.5: 처방을 모두 지웠거나 접수를 취소한 접수는 처방·금액을 비워 보낸다(동선관리에 옛 처방이 남던 것, 2026-10-14).1.4: 한 달 처방 합계 → bitRx/_month_YYYY-MM (재고 통계표 '처방량', 2026-10-04). 1.3: 처방 문서에 초/재진(nfs = OcmDgsNfs) (2026-10-01). 1.2: 처방 금액(pay: 단가·금액·급여구분) — 비급여 동의서 금액 자동 채우기 (2026-10-01)
@@ -240,7 +240,7 @@ LEFT JOIN PbsInf p WITH (NOLOCK) ON p.PbsChtNum = o.OcmChtNum
 LEFT JOIN UidMst u WITH (NOLOCK) ON u.UidCod = o.OcmDtrCod
 LEFT JOIN RsvInf r WITH (NOLOCK) ON r.RsvOcmNum = o.OcmNum
 LEFT JOIN PbsCmtInf m WITH (NOLOCK) ON m.PbsChtNum = o.OcmChtNum
-WHERE LEFT(o.OcmAcpDtm, 8) = '{0}'
+WHERE o.OcmAcpDtm >= '{0}' AND o.OcmAcpDtm < '{1}'
 ORDER BY o.OcmAcpDtm, o.OcmNum
 "@
 
@@ -343,7 +343,7 @@ function Reconcile($chk, $base, $today8) {
 # ── 한 번의 폴링: 오늘 행 전체를 읽고 decide ──
 function Poll($st, $first) {
   $today8 = (Get-Date).ToString('yyyyMMdd')
-  $rows = SqlRows ($QUERY -f $today8)
+  $rows = SqlRows ($QUERY -f $today8, (Get-Date).AddDays(1).ToString('yyyyMMdd'))
   $now = Get-Date; $nowMin = $now.Hour * 60 + $now.Minute
   $done = @{}; $n = 0; $chk = New-Object System.Collections.ArrayList
   # db1.9: 같은 접수번호의 보험별 행 — 가장 작은 보험 코드 행이 접수번호 그대로, 다른 보험 행은 '접수번호i보험코드'(예 182357i31) 로 따로 보낸다.
@@ -409,7 +409,8 @@ function Heartbeat($sqlOk) {
   $hb = @{ pc = $Pc; lastSeen = (NowIso); bitOpen = [bool]$sqlOk; doctorOpen = $false; cast = $false; ip = ($ips -join ','); ver = $VER; startedAt = $script:StartedAt
            uptimeSec = [int]((Get-Date) - [DateTime]::Parse($script:StartedAt)).TotalSeconds; procId = [int]$PID; lastErr = $script:LastErr; lastErrAt = $script:LastErrAt
            cycMaxMs = [int]$script:CycMax; logTail = (LogTail 5); src = 'db'; sqlServer = $SqlServer
-           priority = [int]$Priority; leader = [bool]$script:IsLeader; leaderInfo = [string]$script:LeaderInfo; peers = ($Peers -join ',') }
+           priority = [int]$Priority; leader = [bool]$script:IsLeader; leaderInfo = [string]$script:LeaderInfo; peers = ($Peers -join ',')
+           fpFull = [int]$script:FpFull; fpSkip = [int]$script:FpSkip; headless = [bool]$script:Headless }   # db3.4: 전체 읽기/건너뜀 횟수(지난 하트비트 뒤), 창 없이 떠 있는지
   if ($DryRun) { Log "DRY 하트비트: sqlOk=$sqlOk"; return }
   FsPatchNested "bitStatus/_all" $Pc $hb
 }
@@ -457,12 +458,7 @@ function SelfUpdate() {
   if ($pe.Count -or $txt -notmatch ("\`$VER = '" + [regex]::Escape([string]$j.ver) + "'")) { Log "자동 업데이트 건너뜀: 받은 파일이 올바르지 않음 ($($j.ver))"; Remove-Item $tmp -Force -ErrorAction SilentlyContinue; return }
   $me = $PSCommandPath; Copy-Item $me "$me.bak" -Force -ErrorAction SilentlyContinue; Move-Item $tmp $me -Force
   Log "자동 업데이트: $VER → $($j.ver) — 다시 시작합니다"
-  $cl = [string](Get-CimInstance Win32_Process -Filter "ProcessId=$PID").CommandLine
-  $m = [regex]::Match($cl, '^\s*("[^"]+"|\S+)\s*(.*)$')
-  try { if ($health) { $health.Stop() } } catch {}          # 상태 포트를 놓아 새 프로세스가 바로 열 수 있게
-  try { $script:Mtx.ReleaseMutex() } catch {}
-  if ($m.Success) { Start-Process -FilePath ($m.Groups[1].Value.Trim('"')) -ArgumentList $m.Groups[2].Value -WindowStyle Hidden }   # 실패해도 작업 스케줄러(5분 반복)가 다시 띄운다
-  exit 0
+  RestartMe "자동 업데이트 $($j.ver)"   # db3.4: conhost --headless 로(창 없이). 아래 '창 숨기기' 참고
 }
 function ProbePeer($ip) {   # 300ms 안에 연결·응답이 없으면 죽은 것으로 본다. 반환 @{ ok; prio; pc } 또는 $null
   $cli = New-Object System.Net.Sockets.TcpClient
@@ -498,7 +494,7 @@ function ElectLeader() {   # 나보다 우선순위가 높은(같으면 PC 이�
     foreach ($k in $p.known) { if (($Peers -notcontains $k) -and ($MyIps -notcontains $k) -and $k -ne '127.0.0.1' -and ($learned -notcontains $k)) { $learned += $k } }
     if ($p.ok -and ($p.prio -gt $Priority -or ($p.prio -eq $Priority -and [string]::CompareOrdinal($p.pc, $Pc) -lt 0))) { $lead = $false; $who = "$($p.pc)@$ip(우선순위 $($p.prio))" } }
   if ($learned.Count) { $script:Peers = @($Peers) + $learned; Log "동료 목록에 추가(다른 에이전트가 알려 줌): $($learned -join ', ') → $($script:Peers -join ', ')" }
-  if ($lead -ne $script:IsLeader) { Log $(if ($lead) { "→ 전송 담당(leader): 더 높은 우선순위의 정상 에이전트 없음" } else { "→ 대기(standby): $who 가 전송 담당" }); if ($lead) { $script:RsvHash = @{} } }   # 담당이 되면 예약 문서를 전부 다시 쓴다
+  if ($lead -ne $script:IsLeader) { Log $(if ($lead) { "→ 전송 담당(leader): 더 높은 우선순위의 정상 에이전트 없음" } else { "→ 대기(standby): $who 가 전송 담당" }); if ($lead) { $script:RsvHash = @{}; $script:Fp = @{} } }   # 담당이 되면 예약 문서를 전부 다시 쓴다(db3.4: 변화 지문도 비워 바로 전체 확인)
   $script:IsLeader = $lead; $script:LeaderInfo = $who
 }
 function IdleWait($ms) {   # 다음 주기까지 기다리는 동안에도 상태 포트에는 바로 답한다(감시 스크립트가 300ms 만 기다리므로)
@@ -519,14 +515,14 @@ FROM RsvInf r WITH (NOLOCK)
 LEFT JOIN OcmInf o WITH (NOLOCK) ON o.OcmNum = r.RsvOcmNum
 LEFT JOIN PbsInf p WITH (NOLOCK) ON p.PbsChtNum = COALESCE(NULLIF(RTRIM(r.RsvChtNum),''), o.OcmChtNum)
 LEFT JOIN UidMst u WITH (NOLOCK) ON u.UidCod = r.RsvDtrCod
-WHERE LEFT(r.RsvDtm, 8) BETWEEN '{0}' AND '{1}'
+WHERE r.RsvDtm >= '{0}' AND r.RsvDtm < '{1}'
 ORDER BY r.RsvDtm, r.RsvOcmNum
 "@
 $script:RsvHash = @{}; $script:DepName = @{}
 function LoadDepNames() { try { foreach ($r in (SqlRows "SELECT RTRIM(DepCod) AS c, RTRIM(DepKorNam) AS n FROM DepMst WITH (NOLOCK)").Rows) { $script:DepName[[string]$r.c] = [string]$r.n } } catch { Log "진료과 이름표 읽기 오류: $($_.Exception.Message)" } }
 function PollResv() {
   if ($ResvDays -le 0) { return }
-  $d0 = (Get-Date).ToString('yyyyMMdd'); $d1 = (Get-Date).AddDays($ResvDays).ToString('yyyyMMdd')
+  $d0 = (Get-Date).ToString('yyyyMMdd'); $d1 = (Get-Date).AddDays($ResvDays + 1).ToString('yyyyMMdd')   # 범위 끝은 다음 날 0시(미포함) = 예전 BETWEEN 의 마지막 날 포함과 같음
   $rows = SqlRows ($RSV_QUERY -f $d0, $d1)
   $byDay = @{}; for ($i = 0; $i -le $ResvDays; $i++) { $byDay[(Get-Date).AddDays($i).ToString('yyyy-MM-dd')] = New-Object System.Collections.ArrayList }
   foreach ($r in $rows.Rows) {
@@ -577,7 +573,7 @@ SELECT RTRIM(o.OdrOcmNum) AS k, RTRIM(o.OdrChtNum) AS mrn, o.OdrSeq AS seq,
 FROM OdrInf o WITH (NOLOCK)
 JOIN OcmInf m WITH (NOLOCK) ON m.OcmNum = o.OdrOcmNum
 LEFT JOIN UidMst u WITH (NOLOCK) ON u.UidCod = o.OdrDtrCod
-WHERE LEFT(m.OcmAcpDtm, 8) = '{0}' AND o.OdrDelFlg <> 'C' AND m.OcmComStt NOT IN ('CN')
+WHERE m.OcmAcpDtm >= '{0}' AND m.OcmAcpDtm < '{1}' AND o.OdrDelFlg <> 'C' AND m.OcmComStt NOT IN ('CN')
 ORDER BY o.OdrOcmNum, o.OdrSeq
 "@
 # 오늘 처방이 한 번이라도 있었던 접수(지운 줄·접수 취소 포함) — 위 목록에서 빠진 접수는 처방을 비워 보낸다 (db1.5, 2026-10-14:
@@ -586,7 +582,7 @@ $RX_EVER_QUERY = @"
 SELECT DISTINCT RTRIM(o.OdrOcmNum) AS k
 FROM OdrInf o WITH (NOLOCK)
 JOIN OcmInf m WITH (NOLOCK) ON m.OcmNum = o.OdrOcmNum
-WHERE LEFT(m.OcmAcpDtm, 8) = '{0}'
+WHERE m.OcmAcpDtm >= '{0}' AND m.OcmAcpDtm < '{1}'
 "@
 $script:RxHash = @{}
 $script:FreHash = @{}
@@ -597,7 +593,7 @@ $OWN_QUERY = @"
 SELECT RTRIM(p.OrpOcmNum) AS k, MAX(p.OrpTotOwn) AS own, COUNT(*) AS n
 FROM OrpInf p WITH (NOLOCK)
 JOIN OcmInf m WITH (NOLOCK) ON m.OcmNum = p.OrpOcmNum
-WHERE LEFT(m.OcmAcpDtm, 8) = '{0}'
+WHERE m.OcmAcpDtm >= '{0}' AND m.OcmAcpDtm < '{1}'
 GROUP BY p.OrpOcmNum
 "@
 $script:OwnHash = @{}
@@ -607,8 +603,8 @@ function NumTxt($v) { if ($null -eq $v -or $v -is [DBNull]) { return '' }
   return ($d.ToString('0.####')) }
 function PollRx() {
   if ($RxEvery -le 0) { return }
-  $ymd = (Get-Date).ToString('yyyyMMdd'); $day = (Get-Date).ToString('yyyy-MM-dd')
-  $rows = SqlRows ($RX_QUERY -f $ymd)
+  $ymd = (Get-Date).ToString('yyyyMMdd'); $day = (Get-Date).ToString('yyyy-MM-dd'); $ymd2 = (Get-Date).AddDays(1).ToString('yyyyMMdd')
+  $rows = SqlRows ($RX_QUERY -f $ymd, $ymd2)
   $byOcm = @{}
   foreach ($r in $rows.Rows) {
     $key = ([string]$r.k -replace '\D', ''); if (-not $key) { continue }
@@ -652,7 +648,7 @@ function PollRx() {
   # 처방이 다 지워졌거나 접수가 취소된 접수 → 처방·금액을 빈 목록으로 (한 번만. 프로그램을 다시 켜면 한 번 더 — 같은 내용이라 무해)
   $cleared = 0
   try {
-    $ever = SqlRows ($RX_EVER_QUERY -f $ymd)
+    $ever = SqlRows ($RX_EVER_QUERY -f $ymd, $ymd2)
     foreach ($r in $ever.Rows) {
       $key = ([string]$r.k -replace '\D', ''); if (-not $key -or $byOcm.ContainsKey($key)) { continue }
       if ($script:RxHash.ContainsKey($key) -and $script:RxHash[$key] -eq '' -and $script:PayHash[$key] -eq '') { continue }
@@ -667,7 +663,7 @@ function PollRx() {
   # 총 본인부담(db2.0) — 처방 문서에 own(원)·ownRows·ownAt. 값이 바뀔 때만
   $ownN = 0
   try {
-    $orows = SqlRows ($OWN_QUERY -f $ymd)
+    $orows = SqlRows ($OWN_QUERY -f $ymd, $ymd2)
     foreach ($r in $orows.Rows) {
       $key = ([string]$r.k -replace '\D', ''); if (-not $key) { continue }
       $own = NumTxt $r.own; $oh = "$own|$($r.n)"
@@ -897,6 +893,8 @@ function PollJabo() {
   $hr = (Get-Date).Hour; if ($hr -lt 7 -or $hr -ge 22) { return }
   if (((Get-Date) - $script:JaboAt).TotalSeconds -lt 60) { return }
   $script:JaboAt = Get-Date
+  if (-not (FpNeed 'jabo' $script:OcmFp 1800)) { return }   # db3.4: 오늘 접수가 그대로면 400일치 조회를 30분까지 건너뛴다
+  $jfp = $script:OcmFp
   $today8 = (Get-Date).ToString('yyyyMMdd'); $from8 = (Get-Date).AddDays(-400).ToString('yyyyMMdd')
   $sql = $JABO_QUERY -f $today8, $from8, (($ACTIVE | ForEach-Object { "'$_'" }) -join ',')
   AssertReadonlySql $sql
@@ -908,6 +906,7 @@ function PollJabo() {
   foreach ($m in $by.Keys) { $e = JaboStatus $by[$m] $today8; $all[$m] = $e
     if ($e.ok -and $e.tj -and $e.n -le 3) { $pts[$m] = @{ n = $e.n; first = $e.first; pt = $e.pt; days = $e.days } } }   # 캡처 바 팝업용(db2.1 과 같은 모양)
   $h = "$today8`n" + (($all.Keys | Sort-Object | ForEach-Object { "$_|$($all[$_].n)|$($all[$_].pt)|$($all[$_].ok)|$($all[$_].tj)|$($all[$_].first)" }) -join "`n")
+  $script:Fp['jabo'] = $jfp; $script:FpAt['jabo'] = Get-Date
   if ($h -eq $script:JaboHash) { return }
   if ($DryRun) { Log "자보 도수 가능(시험): 오늘 자보 이력 $($by.Count)명 중 $($pts.Count)명"; $script:JaboHash = $h; return }
   FsPatch "bitRx/_jabo" @{ day = (Get-Date).ToString('yyyy-MM-dd'); at = (NowIso); pc = $Pc; jabo = [int]$by.Count; pts = $pts; all = $all }   # all = 오늘 온 자보 이력 환자 전원 — 동선관리가 언제든 보여 준다 (db2.2)
@@ -951,12 +950,14 @@ function PollGd() {
   $hr = (Get-Date).Hour; if ($hr -lt 7 -or $hr -ge 22) { return }
   if (((Get-Date) - $script:GdAt).TotalSeconds -lt 180) { return }
   $script:GdAt = Get-Date
+  if (-not (FpNeed 'gd' $script:OcmFp 1800)) { return }   # db3.4: 오늘 접수가 그대로면(지문 같음) 400일치 조회를 30분까지 건너뛴다
+  $script:GdFp = $script:OcmFp
   $today8 = (Get-Date).ToString('yyyyMMdd'); $from8 = (Get-Date).AddDays(-400).ToString('yyyyMMdd')
   $sql = $GD_QUERY -f $today8, $from8, (($ACTIVE | ForEach-Object { "'$_'" }) -join ',')
   AssertReadonlySql $sql
   $rows = SqlRows $sql 30
   $by = @{}; $todayIns = @{}
-  foreach ($r in $rows.Rows) { $m = (([string]$r.mrn) -replace 'D', '').TrimStart('0'); $d = ([string]$r.d).Trim(); $ins = ([string]$r.ins).Trim()
+  foreach ($r in $rows.Rows) { $m = (([string]$r.mrn) -replace '\D', '').TrimStart('0'); $d = ([string]$r.d).Trim(); $ins = ([string]$r.ins).Trim()   # db3.4: 'D' → '\D' — 차트번호 앞 공백이 남아 동선관리(숫자만)와 맞지 않았다
     if (-not $m -or $d.Length -ne 8 -or -not $ins) { continue }
     if ($d -eq $today8) { if ($ins -ne '11' -and $ins -ne '21') { if (-not $todayIns.ContainsKey($m)) { $todayIns[$m] = @{} }; $todayIns[$m][$ins] = 1 }; continue }
     $k = "$m|$ins"; if (-not $by.ContainsKey($k)) { $by[$k] = @{} }
@@ -967,6 +968,7 @@ function PollGd() {
       $st.ins = (InsName $ins); $e[$ins] = $st; if ($st.ok) { $nOk++ } }
     $all[$m] = $e }
   $h = "$today8`n" + (($all.Keys | Sort-Object | ForEach-Object { $m = $_; ($all[$m].Keys | Sort-Object | ForEach-Object { "$m|$_|$($all[$m][$_].pt)|$($all[$m][$_].first)|$($all[$m][$_].ok)" }) -join ';' }) -join "`n")
+  $script:Fp['gd'] = $script:GdFp; $script:FpAt['gd'] = Get-Date   # 여기까지 오면 조회 성공(쓰기 실패는 GdHash 가 남지 않아 다음에 다시 씀)
   if ($h -eq $script:GdHash) { return }
   if ($DryRun) { Log "급여 도수(시험): 오늘 $($all.Count)명 중 조건 만족 $nOk"; $script:GdHash = $h; return }
   FsPatch "bitRx/_gd" @{ day = (Get-Date).ToString('yyyy-MM-dd'); at = (NowIso); pc = $Pc; all = $all }
@@ -1015,9 +1017,81 @@ function PollNfs() {
   if ($all) { $script:NfsAllAt = $now }
 }
 
+# ── 바뀐 것만 읽기 (db3.4, 2026-12-02) ──
+#  예전엔 4초마다 오늘 접수 전체(이름·메모 조인)를, 12초마다 처방·차팅 전체를 읽어 PowerShell 로 비교했다 — 전송 담당이 아닌 대기 PC(10대 넘음)도 똑같이.
+#  옛 PC 에는 부담이라 매 주기 '변화 지문'(COUNT + CHECKSUM_AGG 한 줄, 인덱스로 1~4ms)만 읽고, 지문이 바뀌었을 때만 전체를 읽는다.
+#  놓침 방지: 지문에 없는 칸(이름·메모 등 조인 자료)이나 시간이 지나야 보내는 것(사전 등록·빠진 접수 보충)을 위해 접수는 30초, 나머지는 2분마다 그대로 전체 확인.
+#  전체 처리 중 '오류' 로그가 나면 지문을 저장하지 않는다 → 다음 주기에 다시 전체(전송 실패 재시도가 늦어지지 않게)
+$FP_OCM = "SELECT COUNT(*) AS n, CHECKSUM_AGG(CHECKSUM(OcmNum, OcmComStt, OcmAcpDtm, OcmUpdDtm, OcmInsCod, OcmInsSeq, OcmChtNum, OcmDgsNfs, OcmFreRsn, OcmDtrCod, OcmDepCod)) AS c FROM OcmInf WITH (NOLOCK) WHERE OcmAcpDtm >= '{0}' AND OcmAcpDtm < '{1}'"
+$FP_RX = @"
+SELECT (SELECT COUNT(*) FROM OdrInf o WITH (NOLOCK) JOIN OcmInf m WITH (NOLOCK) ON m.OcmNum = o.OdrOcmNum WHERE m.OcmAcpDtm >= '{0}' AND m.OcmAcpDtm < '{1}') AS n1,
+       (SELECT CHECKSUM_AGG(CHECKSUM(o.OdrOcmNum, o.OdrSeq, o.OdrCod, o.OdrCodNam, o.OdrQty, o.OdrTms, o.OdrDay, o.OdrUntCod, o.OdrDelFlg, o.OdrAmt, o.OdrPrc, o.OdrInsYon, o.OdrEntDtm, o.OdrDtm, o.OdrDtrCod, o.OdrItmCod, o.OdrSotCod))
+          FROM OdrInf o WITH (NOLOCK) JOIN OcmInf m WITH (NOLOCK) ON m.OcmNum = o.OdrOcmNum WHERE m.OcmAcpDtm >= '{0}' AND m.OcmAcpDtm < '{1}') AS c1,
+       (SELECT COUNT(*) FROM OrpInf p WITH (NOLOCK) JOIN OcmInf m WITH (NOLOCK) ON m.OcmNum = p.OrpOcmNum WHERE m.OcmAcpDtm >= '{0}' AND m.OcmAcpDtm < '{1}') AS n2,
+       (SELECT CHECKSUM_AGG(CHECKSUM(p.OrpOcmNum, p.OrpTotOwn, p.OrpUpdDtm)) FROM OrpInf p WITH (NOLOCK) JOIN OcmInf m WITH (NOLOCK) ON m.OcmNum = p.OrpOcmNum WHERE m.OcmAcpDtm >= '{0}' AND m.OcmAcpDtm < '{1}') AS c2
+"@
+# 차팅은 EmrOcmDte 인덱스가 없어(170ms) 오늘 접수번호로 이어 찾는다(PK, 1ms). 다른 날 접수에 오늘 날짜로 저장된 드문 경우는 2분 전체 확인이 잡는다
+$FP_NOTE = "SELECT COUNT(*) AS n, MAX(e.EmrUpdDtm) AS u, CHECKSUM_AGG(CHECKSUM(e.EmrOcmNum, e.EmrShtSeq, e.EmrUpdDtm, e.EmrShtVal)) AS c FROM EmrInf e WITH (NOLOCK) JOIN OcmInf m WITH (NOLOCK) ON m.OcmNum = e.EmrOcmNum WHERE m.OcmAcpDtm >= '{0}' AND m.OcmAcpDtm < '{1}' AND e.EmrShtTyp = 'S' AND e.EmrShtCod = 'C.C'"
+$FP_RSV = "SELECT COUNT(*) AS n, CHECKSUM_AGG(CHECKSUM(r.RsvOcmNum, r.RsvDtm, r.RsvSts, r.RsvDivTyp, r.RsvDepCod, r.RsvChtNum, r.RsvDtrCod, r.RsvUidCod, r.RsvRefCmt)) AS c FROM RsvInf r WITH (NOLOCK) WHERE r.RsvDtm >= '{0}' AND r.RsvDtm < '{1}'"
+$script:Fp = @{}; $script:FpAt = @{}; $script:OcmFp = ''; $script:FpFull = 0; $script:FpSkip = 0
+function FpRow($sql) { $t = SqlRows $sql; return ((@($t.Rows) | ForEach-Object { (@($_.ItemArray) | ForEach-Object { [string]$_ }) -join '|' }) -join ';') }
+function FpNeed($name, $fp, $forceSec) {   # 지문이 같고 마지막 전체 확인이 $forceSec 안이면 건너뛴다
+  $at = $script:FpAt[$name]
+  if ($script:Fp.ContainsKey($name) -and $script:Fp[$name] -eq $fp -and $at -and ((Get-Date) - $at).TotalSeconds -lt $forceSec) { $script:FpSkip++; return $false }
+  $script:FpFull++; return $true
+}
+function FpRun($name, $fp, $forceSec, [scriptblock]$body) {   # 필요할 때만 $body(전체 읽기·처리). 오류 로그 없이 끝났을 때만 지문 저장
+  if (-not (FpNeed $name $fp $forceSec)) { return }
+  $e0 = $script:LastErrAt
+  & $body
+  if ($script:LastErrAt -eq $e0) { $script:Fp[$name] = $fp; $script:FpAt[$name] = Get-Date }
+}
+
+# ── 창 숨기기 (db3.4, 2026-12-02) ──
+#  Windows 11 은 기본 터미널이 Windows Terminal 이라 작업이 'powershell -WindowStyle Hidden' 으로 띄워도 창이 그대로 보인다.
+#  직원이 그 창을 닫으면 에이전트도 꺼지고, 작업(10분·5분마다 생존 확인)이 다시 띄워 '닫아도 또 뜬다'.
+#  conhost.exe --headless 로 띄우면 창을 아예 만들지 않는다(Windows 10 1809 이상). 내 작업의 실행 파일이 powershell 이면 conhost --headless 로 바꾼다 —
+#  이 사용자 자신의 작업이라 관리자 권한이 필요 없다(2026-12-02 개발 PC 에서 시험). 바꾼 직후 한 번, 지금 떠 있는 창을 없애려고 숨은 새 프로세스로 다시 시작한다.
+$Conhost = Join-Path $env:SystemRoot 'System32\conhost.exe'
+$PsExe = Join-Path $PSHOME 'powershell.exe'
+function HeadlessOk() { return ([Environment]::OSVersion.Version.Build -ge 17763 -and (Test-Path $Conhost)) }
+function HideTask($name) {   # 바꿨으면 $true
+  if (-not (HeadlessOk)) { return $false }
+  $t = Get-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue | Select-Object -First 1; if (-not $t) { return $false }
+  $a = @($t.Actions)[0]; if (-not $a -or ([IO.Path]::GetFileName([string]$a.Execute) -notmatch '^powershell(\.exe)?$')) { return $false }
+  $exe = [string]$a.Execute; if ($exe -notmatch '\\') { $exe = $PsExe }
+  $p = @{ Execute = $Conhost; Argument = ("--headless `"$exe`" " + [string]$a.Arguments) }; if ($a.WorkingDirectory) { $p.WorkingDirectory = [string]$a.WorkingDirectory }
+  Set-ScheduledTask -TaskName $t.TaskName -TaskPath $t.TaskPath -Action (New-ScheduledTaskAction @p) -ErrorAction Stop | Out-Null
+  return $true
+}
+function MyArgs() { $cl = [string](Get-CimInstance Win32_Process -Filter "ProcessId=$PID").CommandLine; $m = [regex]::Match($cl, '^\s*("[^"]+"|\S+)\s*(.*)$'); if ($m.Success) { return $m.Groups[2].Value }; return $null }
+function RestartMe($why) {   # 같은 인수로 다시 시작(가능하면 창 없이) 후 이 프로세스는 끝낸다
+  $a = MyArgs
+  try { if ($health) { $health.Stop() } } catch {}          # 상태 포트를 놓아 새 프로세스가 바로 열 수 있게
+  try { $script:Mtx.ReleaseMutex() } catch {}
+  Log "다시 시작: $why$(if (HeadlessOk) { ' (창 없이)' })"
+  if ($null -ne $a) {
+    if (HeadlessOk) { Start-Process -FilePath $Conhost -ArgumentList ("--headless `"$PsExe`" " + $a) }
+    else { Start-Process -FilePath $PsExe -ArgumentList $a -WindowStyle Hidden } }   # 실패해도 작업 스케줄러(5~10분 반복)가 다시 띄운다
+  exit 0
+}
+$script:Headless = $false
+function HideMe() {
+  $par = $null; try { $pp = (Get-CimInstance Win32_Process -Filter "ProcessId=$PID").ParentProcessId; $par = Get-CimInstance Win32_Process -Filter "ProcessId=$pp" } catch {}
+  $script:Headless = [bool]($par -and $par.Name -eq 'conhost.exe' -and [string]$par.CommandLine -match '--headless')
+  if ($Cycles -gt 0 -or $DryRun) { return }   # 시험 실행은 창을 그대로 둔다
+  $changed = $false
+  try { $changed = HideTask 'BitDbAgent' } catch { Log "작업 창 숨기기 실패: $($_.Exception.Message)" }
+  if (-not $changed) { return }
+  Log "작업 BitDbAgent → conhost --headless (창 없이 실행)로 바꿈"
+  if ($script:Headless) { return }   # 이미 창 없이 떠 있음
+  RestartMe '창을 없애려고'
+}
+
 # ── 메인 ──
 Log "비트 DB 감시 $VER 시작: PC=$Pc  SQL=$SqlServer/$Database ($SqlUser)  주기 ${PollSec}s  우선순위 $Priority  동료 $(if ($Peers.Count) { $Peers -join ',' } else { '없음' })  상태포트 $(if ($health) { $HealthPort } else { '없음' })  $(if ($DryRun) { '[DRY RUN — 전송 없음]' })$(if ($SendExistingOnStart) { '[시작 시 기존 접수 전송]' })"
-AssertReadonlySql ($QUERY -f '20000101'); Log "SQL 읽기 전용 검사 통과"
+AssertReadonlySql ($QUERY -f '20000101', '20000102'); foreach ($q in @($FP_OCM, $FP_RX, $FP_NOTE, $FP_RSV)) { AssertReadonlySql ($q -f '20000101', '20000102') }; Log "SQL 읽기 전용 검사 통과"
+HideMe
 if (-not $DryRun) { try { $null = FbToken } catch { Log $_.Exception.Message } }
 $st = LoadState; $first = $st.fresh
 if (-not $first) { Log "상태 파일 복원: 오늘 본 접수 $($st.seen.Count)건, 보낸 접수 $($st.sent.Count)건 (스냅샷 없이 이어감)" }
@@ -1028,11 +1102,18 @@ while ($true) {
   HealthDrain
   if ($Peers.Count) { DiscoverPeers; ElectLeader }   # 다른 에이전트가 있으면 매 주기 우선순위 확인(LAN, 수 ms)
   try {
-    $n = Poll $st $first
+    # db3.4: 변화 지문을 먼저 읽고(1~4ms), 바뀌었거나 30초가 지났을 때만 오늘 접수 전체를 읽는다. 시작 스냅샷은 늘 전체
+    $t8 = (Get-Date).ToString('yyyyMMdd'); $t8n = (Get-Date).AddDays(1).ToString('yyyyMMdd')
+    $script:OcmFp = FpRow ($FP_OCM -f $t8, $t8n)
     $script:LastDbOk = Get-Date
-    if ($ResvDays -gt 0 -and ($ResvEvery -le 1 -or ($cyc % $ResvEvery) -eq 0)) { if (-not $script:DepName.Count) { LoadDepNames }; try { PollResv } catch { Log "예약 조회 오류: $($_.Exception.Message)" } }
-    if ($RxEvery -gt 0 -and ($RxEvery -le 1 -or ($cyc % $RxEvery) -eq 0)) { try { PollRx } catch { Log "처방 조회 오류: $($_.Exception.Message)" } }
-    if ($NoteEvery -gt 0 -and ($NoteEvery -le 1 -or ($cyc % $NoteEvery) -eq 1)) { try { PollNote } catch { Log "차팅(슬립) 조회 오류: $($_.Exception.Message)" } }   # db2.5 — 처방과 다른 주기에(부하 분산)
+    if ($first) { $script:Fp.Remove('ocm') }
+    $script:PollN = $null
+    FpRun 'ocm' $script:OcmFp 30 { $script:PollN = Poll $st $first }
+    $n = $script:PollN
+    if ($ResvDays -gt 0 -and ($ResvEvery -le 1 -or ($cyc % $ResvEvery) -eq 0)) { if (-not $script:DepName.Count) { LoadDepNames }
+      try { $fpv = $script:OcmFp + '#' + (FpRow ($FP_RSV -f $t8, (Get-Date).AddDays($ResvDays + 1).ToString('yyyyMMdd'))); FpRun 'rsv' $fpv 120 { PollResv } } catch { Log "예약 조회 오류: $($_.Exception.Message)" } }
+    if ($RxEvery -gt 0 -and ($RxEvery -le 1 -or ($cyc % $RxEvery) -eq 0)) { try { $fpv = $script:OcmFp + '#' + (FpRow ($FP_RX -f $t8, $t8n)); FpRun 'rx' $fpv 120 { PollRx } } catch { Log "처방 조회 오류: $($_.Exception.Message)" } }
+    if ($NoteEvery -gt 0 -and ($NoteEvery -le 1 -or ($cyc % $NoteEvery) -eq 1)) { try { $fpv = $script:OcmFp + '#' + (FpRow ($FP_NOTE -f $t8, $t8n)); FpRun 'note' $fpv 120 { PollNote } } catch { Log "차팅(슬립) 조회 오류: $($_.Exception.Message)" } }   # db2.5 — 처방과 다른 주기에(부하 분산)
     try { PollRxMonth } catch { Log "한 달 처방 합계 오류: $($_.Exception.Message)"; $script:RxMonthAt = Get-Date }
     try { PollJabo } catch { Log "자보 도수 조회 오류: $($_.Exception.Message)" }   # db2.1
     try { PollGd } catch { Log "급여 도수 조회 오류: $($_.Exception.Message)"; $script:GdAt = Get-Date }   # db2.9
@@ -1045,7 +1126,7 @@ while ($true) {
     if ($sqlOk -ne $false) { Log "DB 조회 오류: $($_.Exception.Message)"; $sqlOk = $false; $lastBeat = [DateTime]::MinValue }
   }
   if (((Get-Date) - $lastBeat).TotalSeconds -ge $HeartbeatSec) {
-    try { Heartbeat $sqlOk; $lastBeat = Get-Date; $script:CycMax = 0 } catch { Log "하트비트 실패: $($_.Exception.Message)"; $lastBeat = Get-Date }
+    try { Heartbeat $sqlOk; $lastBeat = Get-Date; $script:CycMax = 0; $script:FpFull = 0; $script:FpSkip = 0 } catch { Log "하트비트 실패: $($_.Exception.Message)"; $lastBeat = Get-Date }
   }
   try { SelfUpdate } catch { Log "자동 업데이트 확인 실패: $($_.Exception.Message)" }   # db2.8 — DB 가 안 돼도 확인한다(고친 버전이 DB 문제를 풀 수도 있으므로)
   $ms = [int]((Get-Date) - $cycStart).TotalMilliseconds; if ($ms -gt $script:CycMax) { $script:CycMax = $ms }

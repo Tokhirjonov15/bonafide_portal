@@ -23,7 +23,7 @@ param([string]$Pc = $env:COMPUTERNAME,
       [string]$Portal = 'https://bonafide-portal.seoulgijibae.workers.dev',
       [switch]$Test)               # 마이크 시험: 3초 녹음해서 소리 크기만 알려 주고 끝
 $ErrorActionPreference = 'Continue'
-$RecVer = 'r2.1'   # r2.1 (2026-11-26): 녹음 시작이 실패하면(진료실3: 마이크 없음 — MCI 328) 1.5초마다 다시 해 보며 기록을 가득 채우던 것 → 30초마다, 기록은 5분에 한 줄 + Windows 녹음 장치 수·이름. r2.0: 감시 스크립트(v4.1~)가 사이트의 rec.json 을 보고 이 파일을 바꿔 준다(진료실 PC 에 가지 않고). 15초마다 clinic_rec.alive 에 '살아 있음'을 적는다 —
+$RecVer = 'r2.2'   # r2.2 (2026-12-02): 받아쓰기를 conhost --headless 로 띄워 Windows 11 에서 검은 창이 뜨지 않게. r2.1 (2026-11-26): 녹음 시작이 실패하면(진료실3: 마이크 없음 — MCI 328) 1.5초마다 다시 해 보며 기록을 가득 채우던 것 → 30초마다, 기록은 5분에 한 줄 + Windows 녹음 장치 수·이름. r2.0: 감시 스크립트(v4.1~)가 사이트의 rec.json 을 보고 이 파일을 바꿔 준다(진료실 PC 에 가지 않고). 15초마다 clinic_rec.alive 에 '살아 있음'을 적는다 —
                    #   5분 넘게 안 적히면 감시 스크립트가 다시 띄운다(11/24~26 진료실2: 아침 몇 건 뒤 기록 없이 멈춤). 10분마다 지금 상태를 기록에 남긴다
 $ApiKey    = 'AIzaSyDBj3z-Qj9DyT1ZgDNps1-Yp9ZBopeWr0w'
 $ProjectId = 'bonafide-dongseon-108e2'
@@ -274,6 +274,13 @@ function RunStt($wav) {
 }
 # 녹음 프로그램 쪽: 30초마다 받아쓸 녹음이 있으면(한 번에 하나) 따로 띄운다
 $script:SttProc = $null
+# r2.2 (2026-12-02): Windows 11 기본 터미널(Windows Terminal)은 -WindowStyle Hidden 을 무시해 받아쓰기 때마다 검은 창이 떴다 → conhost --headless 로 창 없이.
+#  돌려받는 프로세스는 conhost 지만 받아쓰기(powershell)가 끝나야 함께 끝나므로 HasExited 확인은 그대로 맞다
+$Conhost = Join-Path $env:SystemRoot 'System32\conhost.exe'; $PsExe = Join-Path $PSHOME 'powershell.exe'
+function SttStart($a) {
+  if ([Environment]::OSVersion.Version.Build -ge 17763 -and (Test-Path $Conhost)) { return (Start-Process -FilePath $Conhost -ArgumentList (@('--headless', "`"$PsExe`"") + $a) -PassThru) }
+  return (Start-Process powershell.exe -ArgumentList $a -WindowStyle Hidden -PassThru)
+}
 function SttNext() {
   if ($Stt -ne 'openai' -or -not ($BotPassword -or $script:Refresh)) { return }
   if ($script:SttProc -and -not $script:SttProc.HasExited) { return }
@@ -286,7 +293,7 @@ function SttNext() {
     if ($n -ge 3) { continue }
     $a = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', "`"$PSCommandPath`"", '-Pc', "`"$Pc`"", '-SttJob', "`"$wav`"")
     if ($Dir) { $a += @('-Dir', "`"$Dir`"") }
-    try { $script:SttProc = Start-Process powershell.exe -ArgumentList $a -WindowStyle Hidden -PassThru } catch { Log "받아쓰기 시작 실패: $($_.Exception.Message)" }
+    try { $script:SttProc = SttStart $a } catch { Log "받아쓰기 시작 실패: $($_.Exception.Message)" }
     return
   }
   RedoNext   # 새 녹음 받아쓰기가 없을 때만
@@ -308,7 +315,7 @@ function RedoNext() {
     try { [IO.File]::WriteAllText("$base.openai.redo", (NowIso)) } catch { continue }
     $a = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', "`"$PSCommandPath`"", '-Pc', "`"$Pc`"", '-SttJob', "`"$wav`"", '-Redo', '-Dir', "`"$Dir`"")
     Log "다시 받아쓰기: $($t.Name -replace '\.openai\.txt$', '') ($([int]$sec)초 녹음에 ${len}자)"
-    try { $script:SttProc = Start-Process powershell.exe -ArgumentList $a -WindowStyle Hidden -PassThru } catch { Log "다시 받아쓰기 시작 실패: $($_.Exception.Message)" }
+    try { $script:SttProc = SttStart $a } catch { Log "다시 받아쓰기 시작 실패: $($_.Exception.Message)" }
     return
   }
 }
