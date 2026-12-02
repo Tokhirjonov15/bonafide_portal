@@ -4752,7 +4752,7 @@ function chartBanCheck(){if(!currentUser||bitClientRole()!=='staff')return;if(ch
     const t=new Date(n.updatedAt||n.firstAt||0).getTime()||0;if(now-t>30*60000)return;
     const m=String(n.mrn||'').trim();const p=(typeof data!=='undefined'&&data||[]).find(x=>x&&m&&String(x.mrn||'').trim()===m)||null;
     const ocm=String((p&&p.bit&&p.bit.ocmNum)||'').replace(/[^\d]/g,'');const name=(p&&p.name)||n.name||n.shotName||'';
-    const txt=[n.chart,n.emrChart].map(x=>String(x||'')).join(' / ');const i=txt.indexOf(fresh[0]);const ctx=i<0?'':txt.slice(Math.max(0,i-12),i+fresh[0].length+12).replace(/\s+/g,' ').trim();
+    const txt=[n.chart,n.emrChart].map(x=>String(x||'').trim()).filter(Boolean).join(' / ');const i=txt.indexOf(fresh[0]);const ctx=i<0?'':txt.slice(Math.max(0,i-12),i+fresh[0].length+12).replace(/\s+/g,' ').trim();
     notify('triangle-alert','차팅 금지어 발견',`${ocm?'<b>'+esc(ocm)+'번</b> ':''}<b>${esc(name||('차트번호 '+m))}님</b> — ${fresh.map(w=>'"'+esc(w)+'"').join(' ')}${n.pc?' · '+esc(n.pc):''}${ctx?'<br><span style="opacity:.8">…'+esc(ctx)+'…</span>':''}`);
     try{audit('차팅 금지어 발견',(ocm?ocm+'번 ':'')+(name||m)+' · '+fresh.join(',')+(n.pc?' · '+n.pc:''));}catch(e){}});
   if(dirty)try{localStorage.setItem(K,JSON.stringify(seen));}catch(e){}}
