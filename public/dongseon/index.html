@@ -4736,16 +4736,20 @@ function slipPrintedTag(n,big){const s=slipPrinted(n);if(!s.on)return '';
   return ` <span class="slip-printed${s.stale?' stale':''}${big?' big':''}" title="${esc(tip)}">🖨 ${s.stale?'인쇄 후 변경':'인쇄됨'}</span>`;}
 /* 차팅 금지어 알람 (2026-12-02 요청: 비트 차팅에 도수·교정·미용이 들어가면 '00번 000님 차팅 금지어 발견').
    진료실 차팅(chart)과 비트에 저장된 차팅(emrChart)만 본다 — 처방(rx)의 도수치료 오더는 정상이므로 보지 않는다.
-   같은 차팅·같은 단어는 이 화면에서 한 번만(localStorage, 날짜별). 10분보다 오래된 차팅은 화면을 처음 열 때 알람 없이 '본 것'으로만 둔다 */
+   같은 차팅·같은 단어는 이 화면에서 한 번만(localStorage, 날짜별). 30분보다 오래된 차팅은 화면을 처음 열 때 알람 없이 '본 것'으로만 둔다 */
 const CHART_BAN_WORDS=['도수','교정','미용'];
 function chartBanHits(n){const t=[n&&n.chart,n&&n.emrChart].map(x=>String(x||'')).join('\n');return CHART_BAN_WORDS.filter(w=>t.includes(w));}
-function chartBanCheck(){if(!currentUser||bitClientRole()!=='staff')return;
+/* 2026-12-02 요청: 아래쪽 대기 알림이 안 뜨는 곳(동의서·통계·슬립 화면·환자 정보 등 보드 위에 열린 화면, 서류 발급 태블릿, 간호 체크)에서는 이 알람도 안 띄운다.
+   그동안 온 것은 '본 것'으로 두지 않고 보드로 돌아오면(15초 안에) 띄운다 — 30분 안의 차팅만 */
+function chartBanQuiet(){const b=document.body.classList;return waitPopHidden()||b.contains('docs-kiosk')||b.contains('nurse-open')||(typeof waitOpen!=='undefined'&&waitOpen);}
+setInterval(()=>{try{chartBanCheck();}catch(e){}},15000);
+function chartBanCheck(){if(!currentUser||bitClientRole()!=='staff')return;if(chartBanQuiet())return;
   const day=localYMD(new Date()),K='chartBanSeen:'+day;let seen={};try{seen=JSON.parse(localStorage.getItem(K)||'{}')||{};}catch(e){}
   let dirty=false;const now=Date.now();
   (BIT_NOTES||[]).forEach(n=>{const hits=chartBanHits(n);if(!hits.length)return;
     const fresh=hits.filter(w=>!seen[(n.docId||n.mrn)+'|'+w]);if(!fresh.length)return;
     fresh.forEach(w=>{seen[(n.docId||n.mrn)+'|'+w]=1;});dirty=true;
-    const t=new Date(n.updatedAt||n.firstAt||0).getTime()||0;if(now-t>10*60000)return;
+    const t=new Date(n.updatedAt||n.firstAt||0).getTime()||0;if(now-t>30*60000)return;
     const m=String(n.mrn||'').trim();const p=(typeof data!=='undefined'&&data||[]).find(x=>x&&m&&String(x.mrn||'').trim()===m)||null;
     const ocm=String((p&&p.bit&&p.bit.ocmNum)||'').replace(/[^\d]/g,'');const name=(p&&p.name)||n.name||n.shotName||'';
     const txt=[n.chart,n.emrChart].map(x=>String(x||'')).join(' / ');const i=txt.indexOf(fresh[0]);const ctx=i<0?'':txt.slice(Math.max(0,i-12),i+fresh[0].length+12).replace(/\s+/g,' ').trim();
