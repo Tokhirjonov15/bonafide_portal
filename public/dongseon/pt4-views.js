@@ -120,7 +120,7 @@ function gdMark(b){const G=window.GD4;const dv=D_();if(!G||!G.all||!dv||dv.date!
   const k=mrnKey(b.mrn).replace(/^0+/,'');const a=k&&G.all[k];if(!a)return '';const L=Object.values(a).filter(x=>x&&typeof x==='object');if(!L.length)return '';
   const ok=L.some(x=>x.ok);const md=s=>String(s||'').slice(5).replace('-','/');
   const tip=L.map(x=>`${x.ins||'보험'}: 급여 도수 ${x.ok?'가능':'불가'} — ${x.first?`첫 기본물리치료 ${md(x.first)} (${x.days}일 지남) · `:''}지난 기본물리치료 ${x.pt}회(오늘 ${x.pt+1}번째)`).join('\n')+(ok?'\n부위는 확인해 주세요':'');
-  return `<span class="gd ${ok?'ok':'no'}" title="${A(tip)}">${ok?'급도✓':'급도✕'}</span>`;}
+  return `<span class="gd ${ok?'ok':'no'}" title="${A(tip)}">${ok?'✓':'✕'}</span>`;}   // 2026-12-02 요청: '급도' 글자가 차트번호를 가려 표시만 (뜻은 범례에)
 const bookingText=b=>b.mrn||b.patientName?`${b.mrn}${b.room?`(${b.room})`:''}\n${b.patientName}${b.visitNo??''}`:(b.rawText||'');
 function notePop(b){return `<div class="note-pop" onclick="event.stopPropagation()" onmousedown="event.stopPropagation()"><div class="note-head">메모 · ${esc(b.patientName||b.mrn||'예약')}</div>
   <textarea rows="6" placeholder="예: 11:00 CRYO10 수납 +20&#10;**항상 PT 먼저" onblur="bNoteBlur(${b.id},this)" onkeydown="event.stopPropagation();if(event.key==='Enter'&&(event.ctrlKey||event.metaKey))this.blur()">${esc(b.note||'')}</textarea>
@@ -315,6 +315,7 @@ function calendarPanel(date){const {year,month}=splitYmd(date);const n=daysInMon
     ${cells.map((d,i)=>{if(d==null)return '<div></div>';const s=ymd(year,month,d);const dow=i%7;
       return `<a href="${href('schedule',{date:s})}" class="cal-day ${s===date?'on':''} ${s===today?'today':''} ${has.has(s)?'has':''} ${dow===0||isHoliday(s)?'sun':dow===6?'sat':''}" ${isHoliday(s)?'title="공휴일"':''}>${d}</a>`;}).join('')}</div></section>`;}
 function legendPanel(){return `<section class="panel legend ${PAINT?'painting':''}">${LEGEND.map(l=>`<button type="button" class="legend-row ${PAINT===l.hex?'on':''}" onclick="setPaint('${l.hex}')" title="누르면 칠하기 모드"><span class="legend-swatch" style="background:${l.hex}"></span><span>${esc(l.label)}</span></button>`).join('')}
+  <div class="legend-gd"><span class="gd ok">✓</span> 급여도수 가능 <span class="gd no" style="margin-left:10px">✕</span> 급여도수 불가 <span class="hint">(오늘 표 · 칸에 마우스를 올리면 이유)</span></div>
   <div class="legend-hint">${PAINT?`칠하기 모드: <strong>${esc((LEGEND.find(l=>l.hex===PAINT)||{}).label)}</strong> · 표의 칸을 누르면 바로 칠해집니다. 다시 누르거나 Esc 로 해제`:'색을 누르면 표에 칠할 수 있습니다'}</div></section>`;}
 /* ═════ 원장님 근무 (2026-10-13 요청: 특이사항 위에 그날 근무하시는 원장님) ═════
    설정 문서 META.docDuty = {'YYYY-MM-DD':['김현우','정상민']}. 아직 저장된 날이 없으면 받은 근무표(2026년 10월)를 쓴다.
