@@ -2566,8 +2566,11 @@ async function dsCaller(request, env) {
   const admin = admins.includes(email) || supers.includes(email);
   /* 주임(원장님·행정실 포함 — 동선관리 isChief 와 같음): 직원 계정만 추가·삭제 (2026-10-30 요청: 퇴사자를 관리자 혼자 다 못 지움) */
   const chief = !admin && ["chief", "doctor", "office"].includes(memRole(members.find((v) => memField(v, "email") === email)));
-  if (!admin && !chief) throw Object.assign(new Error("관리자·주임만 할 수 있습니다."), { status: 403 });
-  return { email, super: supers.includes(email), supers, admins, admin, chief, members };
+  /* 직원(2026-12-03 요청: 모든 직원이 새 직원 계정을 추가할 수 있게): 명단에 있는 '직원' 권한 계정은 add-member 만(새 계정 권한은 늘 '직원').
+     게스트(보기 전용)·연동용 봇 계정은 안 된다. 삭제·수정·비밀번호 재설정은 그대로 관리자·주임만 */
+  const staff = !admin && !chief && !FB_PROTECTED.includes(email) && memRole(members.find((v) => memField(v, "email") === email)) === "staff";
+  if (!admin && !chief && !staff) throw Object.assign(new Error("이 계정은 계정 관리를 할 수 없습니다."), { status: 403 });
+  return { email, super: supers.includes(email), supers, admins, admin, chief, staff, members };
 }
 const memField = (v, k) => (v && v.mapValue && v.mapValue.fields && v.mapValue.fields[k] && v.mapValue.fields[k].stringValue) || "";
 const memRole = (v) => (v ? memField(v, "role") || "staff" : "");
@@ -2615,7 +2618,8 @@ async function dongseonApi(request, env, url) {
     const found = await fbAdminPost(env, "accounts:lookup", { email: [target] });
     const uid = found.users && found.users[0] && found.users[0].localId;
     const tm = me.members.find((v) => memField(v, "email") === target);
-    if (me.chief) {   // 주임: 직원 계정만 — 관리자·주임·원장님·행정실 계정은 못 건드림. 명단도 서버가 고친다
+    if (me.staff && path !== "add-member") return json({ error: "직원은 새 계정 추가만 할 수 있습니다. 삭제·수정은 관리자·주임에게 부탁하세요." }, 403);
+    if (me.chief || me.staff) {   // 주임: 직원 계정만 / 직원: add-member 만(위에서 걸렀다) — 새 계정 권한은 아래에서 늘 'staff' — 관리자·주임·원장님·행정실 계정은 못 건드림. 명단도 서버가 고친다
       if (path === "add-member") {
         const name = s(body.name).trim();
         if (!name || (await nameEmail(name)) !== target) return json({ error: "이름과 계정이 맞지 않습니다." }, 400);
