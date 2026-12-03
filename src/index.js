@@ -711,7 +711,7 @@ async function dongseonRecSum(request, env) {
    · 모델: Secrets/vars OPENAI_KB_MODEL (기본 gpt-4.1 — mini 는 비슷한 다른 기준을 섞어 답해서 바꿈)
    ============================================================ */
 const KB_SYS = `너는 반듯한정형외과(의원) 직원용 '고시 체크' 도우미다. 건강보험·의료급여·자동차보험 급여기준, 청구, 본인부담에 대한 질문에
-file_search 로 찾은 자료(심평원·보건복지부 고시·지침 책자)만 근거로 한국어로 답한다.
+file_search 로 찾은 자료(심평원·보건복지부 고시·지침 책자, 의료정책연구원 상해진단서 치료기간 지침, 우리 병원 재고관리 품목 정보)만 근거로 한국어로 답한다.
 규칙:
 - 질문이 어떤 언어로 와도 답은 반드시 한국어로만 쓴다.
 - 의료·건강보험·의료급여·자동차보험·산재·청구·본인부담·병원 업무와 관계없는 질문(잡담, 날씨, 음식, 일반 상식, 코딩 등)에는 검색하지 말고 정확히 "이 질문은 의료·보험 업무에 관한 질문이 아니어서 답할 수 없습니다." 한 문장만 답한다.
@@ -733,7 +733,10 @@ file_search 로 찾은 자료(심평원·보건복지부 고시·지침 책자)�
 - 수가 책의 코드 범위 표기 읽는 법: 'HJ709-HJ713 … (⊙ (가)09), (나)10), (다)11), (라)12), (마)13))' 은 앞 글자(HJ7)에 각 항목 번호를 붙인 코드다 — (가)→HJ709, (나)→HJ710, (다)→HJ711 … 그 항목 (가)(나)(다)가 무엇인지는 같은 표의 분류(예: (다) 요천추)에서 찾아 맞춘다. 이렇게 맞춘 코드는 '자료에서 확인되지 않는다'고 하지 말고 근거와 함께 쓴다.
 - 제품명(상품명)이 자료에 없으면 성분을 짐작하지 않는다. '자료에서 그 제품명을 찾지 못했습니다'라고 하고, 같은 계열 성분의 기준이 함량·제품별로 다르면 그 차이를 모두 보여 주며 성분·함량을 확인해 달라고 한다.
 - 조건(누가 판독·시행하는지, 부위, 의원/병원 등)에 따라 코드·점수가 갈리면 조건별로 모두 나눠 적는다.
-- 특정 환자의 진단·치료 결정은 하지 않는다. 최종 판단은 원문과 심평원 기준 확인이 필요하다는 점을 필요할 때 한 줄로 알린다.`;
+- 특정 환자의 진단·치료 결정은 하지 않는다. 최종 판단은 원문과 심평원 기준 확인이 필요하다는 점을 필요할 때 한 줄로 알린다.
+- 상해진단서 진단주수(몇 주 진단, 치료기간, 고정기간, 재취업 기간)를 물으면 '상해진단서 상병별 치료기간 의료정책연구원' 자료에서 찾는다. 정형외과 표는 고정기간을 경도·중등도·고도로 나누고 치료종결·재취업 기간을 따로 둔다 — 셋을 모두 보여 주고, 상병번호(KCD)도 함께 적는다. 이 자료는 의료정책연구원 지침(참고 기준)이며 최종 주수는 진찰한 의사가 정한다는 점을 한 줄로 알린다. 이 질문은 병원 업무 질문이다.
+- 우리 병원 재고(약·주사·물품)를 묻거나 질문에 제품명(상품명)이 나오면 먼저 '재고관리 품목 정보' 자료에서 그 품목의 성분·함량·모양(성상)·쓰임새(효능효과)·급여 구분을 찾는다. 그다음 그 성분명으로 고시 자료(약제는 '요양급여 적용기준 세부사항 약제', 치료재료·행위는 '세부사항과 심사지침' 등)를 다시 찾아 함께 설명한다.
+- '재고관리 품목 정보'의 성분·효능효과는 식약처 허가 정보이고 급여 인정 기준(고시)이 아니다. 급여 횟수·대상·인정 기준은 반드시 고시 자료로만 답한다. 그 자료에 '찾지 못함'으로 적힌 품목은 성분을 짐작하지 않는다. 이 자료를 근거로 쓸 때는 '근거: 재고관리 품목 정보(식약처 허가정보)'로 적는다.`;
 async function kbVectorStore(env) {
   const r = await env.DB.prepare(`SELECT v FROM kb_meta WHERE k='vs'`).first();
   return r ? r.v : "";
@@ -872,14 +875,50 @@ async function dongseonKbAdmin(request, env, url) {
     if (action === "upload" && request.method === "POST") {
       const name = decodeURIComponent(request.headers.get("x-name") || "doc.txt");
       const u = await kbUploadText(env, name, await request.arrayBuffer());
-      return json({ ok: true, file: u.file, name, status: u.status });
+      /* x-replace: 1 — 같은 이름으로 먼저 올린 파일을 지운다 (재고 품목 정보처럼 다시 만들어 올리는 자료) */
+      let removed = 0;
+      if (request.headers.get("x-replace") === "1") {
+        const l = await oa(`vector_stores/${vs}/files?limit=100`);
+        for (const x of l.data || []) {
+          if (x.id === u.file) continue;
+          const f = await oa(`files/${x.id}`).catch(() => null);
+          if (!f || f.filename !== name) continue;
+          await oa(`vector_stores/${vs}/files/${x.id}`, { method: "DELETE" }).catch(() => { });
+          await oa(`files/${x.id}`, { method: "DELETE" }).catch(() => { });
+          removed++;
+        }
+      }
+      return json({ ok: true, file: u.file, name, status: u.status, removed });
     }
     if (action === "status") {
       const j = await oa(`vector_stores/${vs}/files?limit=100`);
       const st = await oa(`vector_stores/${vs}`);
       return json({ vs, counts: st.file_counts, usage_bytes: st.usage_bytes, files: (j.data || []).map(x => ({ id: x.id, status: x.status, err: x.last_error && x.last_error.message })) });
     }
-    return json({ error: "action=create|upload|status|reset" }, 400);
+    /* 2026-12-03 — 재고 품목을 고시 체크가 알게 (tools/kb_inventory.mjs). 무거운 처리는 PC 스크립트가 하고, 여기선 목록·공공데이터 조회만 대신한다(인증키는 서버에만) */
+    if (action === "products") {
+      const { results } = await env.DB.prepare(`SELECT id, name, cat, kind, vendor, unit, pay_type, pay_code FROM products ORDER BY cat, name`).all();
+      return json({ items: results || [] });
+    }
+    if (action === "mfds" || action === "dgamt") {
+      if (!env.HIRA_API_KEY) return json({ error: "HIRA_API_KEY 없음" }, 501);
+      const name = (url.searchParams.get("name") || "").slice(0, 100), code = (url.searchParams.get("code") || "").slice(0, 20);
+      if (action === "dgamt") {
+        const r = await fetch(buildDgamtUrl({ key: env.HIRA_API_KEY, code, name, rows: 10 }), { signal: AbortSignal.timeout(30000) });
+        const out = parseDgamtXml(await r.text());
+        return json(out.ok ? { ok: true, items: out.items } : { ok: false, error: safeMessage(out.message, env.HIRA_API_KEY) });
+      }
+      const svc = url.searchParams.get("svc") || "DrugPrdtPrmsnInfoService08", op = url.searchParams.get("op") || "";
+      if (!/^DrugPrdtPrmsnInfoService0\d$/.test(svc) || !/^getDrugPrdt\w{1,40}$/.test(op)) return json({ error: "svc/op 형식" }, 400);
+      let k = String(env.HIRA_API_KEY).trim(); if (/%[0-9A-Fa-f]{2}/.test(k)) { try { k = decodeURIComponent(k); } catch (e) { } }
+      const q = [`serviceKey=${encodeURIComponent(k)}`, "type=json", "pageNo=1", "numOfRows=10"];
+      if (name) q.push("item_name=" + encodeURIComponent(name));
+      if (code) q.push("edi_code=" + encodeURIComponent(code));
+      const r = await fetch(`https://apis.data.go.kr/1471000/${svc}/${op}?` + q.join("&"), { signal: AbortSignal.timeout(30000) });
+      const raw = (await r.text()).slice(0, 400000);
+      return json({ status: r.status, raw: safeMessage(raw, env.HIRA_API_KEY) });
+    }
+    return json({ error: "action=create|upload|status|reset|products|mfds|dgamt" }, 400);
   } catch (e) { return json({ error: String(e.message || e) }, 502); }
 }
 /* ============================================================

@@ -1,0 +1,169 @@
+// ─────────────────────────────────────────────────────────────
+//  고시 체크가 우리 재고(재고관리 품목)를 알게 하기 (2026-12-03, CEO 요청: 성분/함량/모양/쓰임새를 고시와 연결)
+//
+//    $env:KB_ADMIN_KEY = '<Secrets 의 KB_ADMIN_KEY>'
+//    node tools/kb_inventory.mjs "C:\Users\user\Desktop\dongseon folder\txt"
+//
+//  1) 포털 서버에서 재고 품목 목록을 받는다 (/api/dongseon/kb/admin?action=products)
+//  2) 약품은 식약처 '의약품 제품 허가정보'(성분·함량·성상·효능효과)와 심평원 약가기준정보(급여 구분·상한금액·투여경로)를
+//     서버를 거쳐 찾는다 — 공공데이터 인증키(HIRA_API_KEY)는 서버에만 있다
+//  3) '16_재고관리_품목_정보.txt' 로 만들어 폴더에 저장하고 고시 체크 자료에 올린다 (같은 이름의 예전 파일은 지움)
+//  찾은 결과는 폴더의 kb_inv_cache.json 에 기억 — 다시 돌리면 새 품목만 찾는다 (--refresh 면 전부 다시)
+//  재고 품목이 늘거나 바뀌면 다시 돌리면 된다.
+// ─────────────────────────────────────────────────────────────
+import fs from 'node:fs';
+import path from 'node:path';
+
+const PORTAL = process.env.PORTAL || 'https://bonafide-portal.seoulgijibae.workers.dev';
+const KEY = process.env.KB_ADMIN_KEY;
+if (!KEY) { console.error('KB_ADMIN_KEY 환경 변수가 없습니다.'); process.exit(1); }
+const args = process.argv.slice(2);
+const dir = args.find(a => !a.startsWith('--'));
+if (!dir || !fs.existsSync(dir)) { console.error('텍스트 폴더를 주세요.'); process.exit(1); }
+const NO_UPLOAD = args.includes('--no-upload');
+const api = async (action, qs = '', init = {}) => {
+  const r = await fetch(`${PORTAL}/api/dongseon/kb/admin?action=${action}${qs}`, { ...init, headers: { 'x-kb-key': KEY, ...(init.headers || {}) } });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(`${action}: ${j.error || r.status}`);
+  return j;
+};
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+/* 재고 화면(public/jaego)과 같은 약품 판정 */
+const DRUG_CATS = new Set(['예방주사', '독감', '골다공증', '연골주사', '교감신경흥분제', '혈압강하제', '진해거담제', '진경제', '항응고제', '소염진통', '소화기', '조영제', '항생제', '항히스타민',
+  '주사MIX', '수액바탕', '수액', '멸균증류수', '수액MIX', '로션', '다이어트', '연고', '마취크림', '소독', '보톡스', '콜라겐', 'PRP', '가다실']);
+const DRUG_VENDORS = new Set(['한대표님', '블루팜']);
+const isDrug = p => p.kind === '약품' || (p.kind !== '물품' && (DRUG_CATS.has((p.cat || '').trim()) || DRUG_VENDORS.has((p.vendor || '').trim())));
+
+/* 재고 품목명 → 식약처 검색어 후보: '구주디클로페낙주사액 2ml 50A' → '구주디클로페낙주사액' */
+function queries(name) {
+  let s = String(name).replace(/\[[^\]]*\]/g, ' ').replace(/\((회|생)\)/g, ' ').replace(/_\(.*?\)/g, ' ').replace(/무료독감|무료|유료/g, ' ').replace(/\([^)]*\)/g, ' ');
+  const toks = s.trim().split(/\s+/).filter(Boolean);
+  const head = []; for (const t of toks) { if (/\d/.test(t) && head.length) break; head.push(t); }
+  const q1 = head.join(' ').replace(/[,/].*$/, '').trim();
+  const kor = toks.find(t => /[가-힣]{2,}/.test(t) && !/^(사백신|생백신|백신|프리필드|펜주)$/.test(t));
+  return [...new Set([q1, q1.replace(/\s+/g, ''), kor && kor.replace(/[^가-힣A-Za-z0-9]/g, '')].filter(x => x && x.length >= 2))];
+}
+const strip = s => String(s || '').replace(/<[^>]+>/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#\d+;/g, ' ').replace(/\s+/g, ' ').trim();
+const cut = (s, n) => (s.length > n ? s.slice(0, n) + '…' : s);
+function pick(o, ...res) { for (const re of res) for (const k of Object.keys(o)) if (re.test(k) && o[k] != null && String(o[k]).trim()) return String(o[k]); return ''; }
+function itemsOf(raw) {
+  let j; try { j = JSON.parse(raw); } catch (e) { return null; }
+  const b = j.body || (j.response && j.response.body); if (!b) return null;
+  let it = b.items; if (it && !Array.isArray(it)) it = it.item; if (it && !Array.isArray(it)) it = [it];
+  return { total: +b.totalCount || 0, items: it || [] };
+}
+/* MATERIAL_NAME: '총량 : 1밀리리터 중|성분명 : 케토롤락트로메타민|분량 : 30|단위 : 밀리그램|…;총량 : …' */
+function material(s) {
+  const out = [];
+  for (const part of String(s || '').split(';')) {
+    const kv = {}; for (const x of part.split('|')) { const m = /^\s*([^:]+?)\s*:\s*(.*)$/.exec(x); if (m) kv[m[1]] = m[2].trim(); }
+    if (kv['성분명']) out.push(`${kv['성분명']} ${kv['분량'] || ''}${kv['단위'] || ''}${kv['총량'] ? ` (${kv['총량']})` : ''}`.replace(/\s+/g, ' ').trim());
+  }
+  return [...new Set(out)].slice(0, 12).join(', ');
+}
+
+/* 서비스 이름·기능 이름이 판마다 바뀌므로 맞는 것을 찾는다 */
+let OP = null;
+async function findOp() {
+  for (const svc of ['DrugPrdtPrmsnInfoService08', 'DrugPrdtPrmsnInfoService07', 'DrugPrdtPrmsnInfoService06']) {
+    for (const op of ['getDrugPrdtPrmsnDtlInq07', 'getDrugPrdtPrmsnDtlInq06', 'getDrugPrdtPrmsnDtlInq05', 'getDrugPrdtPrmsnDtlInq04', 'getDrugPrdtPrmsnDtlInq03']) {
+      const j = await api('mfds', `&svc=${svc}&op=${op}&name=${encodeURIComponent('타이레놀')}`).catch(e => ({ raw: String(e.message) }));
+      const r = itemsOf(j.raw || '');
+      if (r && r.items.length) { console.log('식약처 허가정보:', svc, op); return { svc, op }; }
+      if (/SERVICE_KEY_IS_NOT_REGISTERED|등록되지 않은|not registered/i.test(j.raw || '')) console.log(`  ${svc}/${op}: 인증키가 이 서비스에 등록되지 않음`);
+      await sleep(150);
+    }
+  }
+  return null;
+}
+async function mfds(p) {
+  const nums = (p.name.match(/\d+(?:\.\d+)?/g) || []);
+  for (const q of queries(p.name)) {
+    const j = await api('mfds', `&svc=${OP.svc}&op=${OP.op}&name=${encodeURIComponent(q)}`);
+    const r = itemsOf(j.raw || ''); await sleep(120);
+    if (!r || !r.items.length) continue;
+    const score = it => { const n = pick(it, /^ITEM_NAME$/i).replace(/\s/g, ''); return (n.includes(q.replace(/\s/g, '')) ? 2 : 0) + nums.filter(x => n.includes(x)).length - (/취소|취하/.test(pick(it, /CANCEL_NAME/i)) ? 5 : 0); };
+    const it = r.items.slice().sort((a, b) => score(b) - score(a))[0];
+    return {
+      q, name: pick(it, /^ITEM_NAME$/i), entp: pick(it, /^ENTP_NAME$/i), etc: pick(it, /ETC_OTC/i),
+      chart: strip(pick(it, /^CHART$/i)), material: material(pick(it, /MATERIAL_NAME/i)), ingr: strip(pick(it, /MAIN_ITEM_INGR|ITEM_INGR_NAME|MAIN_INGR/i)),
+      ee: strip(pick(it, /EE_DOC_DATA/i)), ud: strip(pick(it, /UD_DOC_DATA/i)), pack: strip(pick(it, /PACK_UNIT/i)), edi: pick(it, /EDI_CODE/i),
+      cancel: pick(it, /CANCEL_NAME/i), others: r.total,
+    };
+  }
+  return null;
+}
+async function dgamt(p, m) {
+  const tries = [p.pay_code && `&code=${encodeURIComponent(p.pay_code)}`, m && m.edi && `&code=${encodeURIComponent(m.edi.split(/[,\s]/)[0])}`, `&name=${encodeURIComponent(queries(p.name)[0] || p.name)}`].filter(Boolean);
+  for (const t of tries) {
+    const j = await api('dgamt', t).catch(() => null); await sleep(120);
+    if (j && j.ok && j.items && j.items.length) { const x = j.items.find(i => i.payType !== '삭제') || j.items[0]; return { code: x.code, name: x.name, payType: x.payType, price: x.price, route: x.route, spec: x.spec, unit: x.unit, kind: x.kind }; }
+  }
+  return null;
+}
+
+const cacheFile = path.join(dir, '..', 'kb_inv_cache.json');
+const cache = (!args.includes('--refresh') && fs.existsSync(cacheFile)) ? JSON.parse(fs.readFileSync(cacheFile, 'utf8')) : {};
+const { items } = await api('products');
+const drugs = items.filter(isDrug), goods = items.filter(p => !isDrug(p));
+console.log(`재고 품목 ${items.length}개 (약품 ${drugs.length} · 물품 ${goods.length})`);
+const todo = drugs.filter(p => !cache[p.name] || cache[p.name].noMfds);   // 식약처를 못 쓴 때 찾은 것은 다음에 다시
+if (todo.length) {
+  OP = await findOp();
+  if (!OP) console.log('⚠ 식약처 허가정보를 불러오지 못했습니다 — data.go.kr 에서 "식품의약품안전처_의약품 제품 허가정보" 활용신청이 필요할 수 있습니다. 심평원 약가 정보만 붙입니다.');
+}
+let n = 0;
+for (const p of todo) {
+  const m = OP ? await mfds(p).catch(e => { console.log('  식약처 오류', p.name, e.message); return undefined; }) : undefined;
+  const d = await dgamt(p, m).catch(() => null);
+  if (m === undefined && !d) continue;   // 오류 — 다음에 다시
+  cache[p.name] = { m: m || null, d, at: new Date().toISOString().slice(0, 10), noMfds: !OP };
+  console.log(`  ${++n}/${todo.length} ${p.name} → ${m ? m.name : '식약처 없음'}${d ? ' · 약가 ' + d.payType : ''}`);
+  if (n % 10 === 0) fs.writeFileSync(cacheFile, JSON.stringify(cache, null, 1));
+}
+fs.writeFileSync(cacheFile, JSON.stringify(cache, null, 1));
+
+/* ── 문서 만들기 ── */
+const today = new Date().toISOString().slice(0, 10);
+const L = [];
+L.push(`재고관리 품목 정보 (반듯한정형외과 재고관리 프로그램에 등록된 품목, ${today} 기준)`);
+L.push('이 자료는 우리 병원 재고에 있는 약·주사·물품 목록이다. 약품에는 식약처 의약품 제품 허가정보(성분·함량, 성상=모양, 효능효과=쓰임새)와 심평원 약가기준정보(급여 구분·상한금액·투여경로)를 붙였다.');
+L.push('이 자료는 고시(급여 인정 기준)가 아니다. 급여 인정 기준·횟수·대상은 성분명으로 고시 자료(요양급여 적용기준 세부사항 약제 등)를 찾아 확인한다.');
+L.push('');
+L.push('■ 약품·주사 (재고 카테고리별)');
+const byCat = {}; for (const p of drugs) (byCat[p.cat || '(카테고리 없음)'] ||= []).push(p);
+for (const [cat, list] of Object.entries(byCat)) {
+  L.push(''); L.push(`[재고 카테고리: ${cat}]`);
+  for (const p of list) {
+    const c = cache[p.name] || {}, m = c.m, d = c.d;
+    L.push(''); L.push(`◆ 재고 품목: ${p.name}`);
+    L.push(`- 재고 카테고리: ${cat}${p.unit ? ` · 단위: ${p.unit}` : ''}${p.pay_code ? ` · 재고에 적힌 급여코드: ${p.pay_code}` : ''}${p.pay_type ? ` (${p.pay_type})` : ''}`);
+    if (m) {
+      L.push(`- 식약처 허가 제품명: ${m.name}${m.entp ? ` · 업체: ${m.entp}` : ''}${m.etc ? ` · ${m.etc}` : ''}${m.cancel && !/정상/.test(m.cancel) ? ` · 상태: ${m.cancel}` : ''}`);
+      if (m.material || m.ingr) L.push(`- 성분·함량: ${m.material || m.ingr}`);
+      if (m.chart) L.push(`- 모양(성상): ${cut(m.chart, 200)}`);
+      if (m.pack) L.push(`- 포장: ${cut(m.pack, 120)}`);
+      if (m.ee) L.push(`- 쓰임새(허가 효능효과): ${cut(m.ee, 450)}`);
+      if (m.ud) L.push(`- 용법용량(요약): ${cut(m.ud, 250)}`);
+      if (m.others > 1) L.push(`- 참고: 식약처에서 '${m.q}'(으)로 찾은 제품이 ${m.others}개여서 이름·함량이 가장 맞는 것을 골랐다. 함량이 다르면 위 정보와 다를 수 있다.`);
+    } else {
+      L.push(`- 식약처 의약품 허가정보에서 찾지 못함 (의료기기·화장품·키트이거나 이름이 다를 수 있음). 성분을 짐작하지 않는다.`);
+    }
+    if (d) L.push(`- 심평원 약가기준정보: 코드 ${d.code} (${d.name}) · 급여 구분: ${d.payType || '-'} · 상한금액 ${d.price ? d.price.toLocaleString('ko-KR') + '원' : '-'} · 투여경로: ${d.route || '-'} · 규격: ${d.spec || ''}${d.unit || ''}${d.kind ? ' · ' + d.kind : ''}`);
+    const ingName = m && (m.material ? m.material.split(',')[0].replace(/\s[\d.].*$/, '') : m.ingr.split(/[,\]]/).pop());
+    L.push(`- 고시 찾기: ${ingName ? `성분명 '${ingName.trim()}'(으)로 ` : ''}'요양급여 적용기준 세부사항 약제'와 약제 청구 자료에서 찾는다.`);
+  }
+}
+L.push(''); L.push('■ 물품 (보조기·부목·드레싱·소모품 등 — 재고 카테고리별 품목 이름)');
+L.push("카테고리 이름의 '급여'·'비급여'는 재고 프로그램에 적어 둔 구분이다. 급여 치료재료(보조기·부목·드레싱 등) 산정 기준은 고시 자료(치료재료·세부사항과 심사지침)에서 찾는다.");
+const gCat = {}; for (const p of goods) (gCat[p.cat || '(카테고리 없음)'] ||= []).push(p);
+for (const [cat, list] of Object.entries(gCat)) L.push(`- [${cat}] ${list.map(p => p.name + (p.pay_code ? ` (급여코드 ${p.pay_code})` : '')).join(' / ')}`);
+const text = L.join('\n') + '\n';
+const out = path.join(dir, '16_재고관리_품목_정보.txt');
+fs.writeFileSync(out, text);
+console.log(`만듦: ${out} (${Math.round(Buffer.byteLength(text) / 1024)}KB)`);
+if (!NO_UPLOAD) {
+  const j = await api('upload', '', { method: 'POST', headers: { 'content-type': 'text/plain; charset=utf-8', 'x-name': encodeURIComponent(path.basename(out)), 'x-replace': '1' }, body: text });
+  console.log(`올림 → ${j.status}${j.removed ? ` · 예전 것 ${j.removed}개 지움` : ''}`);
+}

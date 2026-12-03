@@ -40,6 +40,16 @@ function tagPages(raw) {
 }
 
 if (args.includes('--status')) { console.log(JSON.stringify(await api('status'), null, 1)); process.exit(0); }
+/* 파일 하나만 올리기 (2026-12-03): node tools/kb_upload.mjs --file "C:\...\txt\15_xxx.txt"
+   같은 이름으로 먼저 올린 것이 있으면 서버가 지우고 새것으로 바꾼다(x-replace) — 폴더 전체를 다시 올리면 자료가 겹치므로 새 자료는 이렇게 */
+if (args.includes('--file')) {
+  const f = args[args.indexOf('--file') + 1];
+  if (!f || !fs.existsSync(f)) { console.error('파일을 찾을 수 없습니다:', f); process.exit(1); }
+  const body = tagPages(fs.readFileSync(f, 'utf8'));
+  const j = await api('upload', { method: 'POST', headers: { 'content-type': 'text/plain; charset=utf-8', 'x-name': encodeURIComponent(path.basename(f)), 'x-replace': '1' }, body });
+  console.log(`올림: ${path.basename(f)} (${Math.round(Buffer.byteLength(body) / 1024)}KB) → ${j.status}${j.removed ? ` · 예전 것 ${j.removed}개 지움` : ''}`);
+  process.exit(0);
+}
 if (!dir || !fs.existsSync(dir)) { console.error('텍스트 폴더를 주세요.'); process.exit(1); }
 const files = fs.readdirSync(dir).filter(f => /\.txt$/i.test(f)).sort();
 if (!files.length) { console.error('폴더에 .txt 가 없습니다.'); process.exit(1); }
