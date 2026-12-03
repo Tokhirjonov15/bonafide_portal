@@ -44,7 +44,7 @@ function queries(name) {
   const kor = toks.find(t => /[가-힣]{2,}/.test(t) && !/^(사백신|생백신|백신|프리필드|펜주)$/.test(t));
   return [...new Set([q1, q1.replace(/\s+/g, ''), kor && kor.replace(/[^가-힣A-Za-z0-9]/g, '')].filter(x => x && x.length >= 2))];
 }
-const strip = s => String(s || '').replace(/<[^>]+>/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#\d+;/g, ' ').replace(/\s+/g, ' ').trim();
+const strip = s => String(s || '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#\d+;/g, ' ').replace(/\s+/g, ' ').trim();
 const cut = (s, n) => (s.length > n ? s.slice(0, n) + '…' : s);
 function pick(o, ...res) { for (const re of res) for (const k of Object.keys(o)) if (re.test(k) && o[k] != null && String(o[k]).trim()) return String(o[k]); return ''; }
 function itemsOf(raw) {
@@ -79,7 +79,9 @@ async function findOp() {
   return null;
 }
 async function mfds(p) {
-  const nums = (p.name.match(/\d+(?:\.\d+)?/g) || []);
+  /* 함량 숫자만 (mg·IU·%·mcg 또는 단위 없는 숫자) — '1ml 50A' 같은 포장 숫자는 빼야 '함량 다름' 경고가 잘못 붙지 않는다 */
+  const nums = [...p.name.matchAll(/(\d+(?:\.\d+)?)\s*(mg|㎎|iu|mcg|%|ml|㎖|l|a|v|pfs|백|입|ea|관|개|g)?(?![a-z])/gi)]
+    .filter(x => !x[2] || /^(mg|㎎|iu|mcg|%)$/i.test(x[2])).map(x => x[1]);
   const hasNum = (s, x) => new RegExp('(^|[^0-9.])' + x.replace('.', '[.]') + '(?![0-9.])').test(s);   // '2.5' 가 '12.5' 에 걸리지 않게
   for (const q of queries(p.name)) {
     if (q.replace(/[^가-힣A-Za-z]/g, '').length < 3) continue;   // '세파' 처럼 짧은 이름은 엉뚱한 제품에 걸린다
@@ -87,17 +89,26 @@ async function mfds(p) {
     const r = itemsOf(j.raw || ''); await sleep(120);
     if (!r || !r.items.length) continue;
     const qn = q.replace(/\s/g, ''), nm = it => pick(it, /^ITEM_NAME$/i).replace(/\s/g, '');
-    const score = it => (nm(it).startsWith(qn) ? 4 : 0) + nums.filter(x => hasNum(nm(it), x)).length * 2 - (/취소|취하/.test(pick(it, /CANCEL_NAME/i)) ? 5 : 0);
+    const score = it => (nm(it).startsWith(qn) ? 4 : 0) + nums.filter(x => hasNum(nm(it), x)).length * 5 - (/취소|취하|만료/.test(pick(it, /CANCEL_NAME/i)) ? 6 : 0);
     const it = r.items.slice().sort((a, b) => score(b) - score(a))[0];
-    const exact = nm(it).startsWith(qn), numOk = !nums.length || nums.some(x => hasNum(nm(it), x));
+    const exact = nm(it).startsWith(qn), numOk = !nums.length || !/\d/.test(nm(it)) || nums.some(x => hasNum(nm(it), x));
     return {
-      q, name: pick(it, /^ITEM_NAME$/i), entp: pick(it, /^ENTP_NAME$/i), etc: pick(it, /ETC_OTC/i),
+      q, seq: pick(it, /^ITEM_SEQ$/i), name: pick(it, /^ITEM_NAME$/i), entp: pick(it, /^ENTP_NAME$/i), etc: pick(it, /ETC_OTC/i),
       chart: strip(pick(it, /^CHART$/i)), material: material(pick(it, /MATERIAL_NAME/i)), ingr: strip(pick(it, /MAIN_ITEM_INGR|ITEM_INGR_NAME|MAIN_INGR/i)),
       ee: strip(pick(it, /EE_DOC_DATA/i, /^EE_DOC/i, /EFCY|EFFECT/i)), ud: strip(pick(it, /UD_DOC_DATA/i, /^UD_DOC/i, /USE_METHOD/i)), pack: strip(pick(it, /PACK_UNIT/i)), edi: pick(it, /EDI_CODE/i),
       cancel: pick(it, /CANCEL_NAME/i), others: r.total, exact, numOk,
     };
   }
   return null;
+}
+/* 허가정보 API 가 효능효과·용법용량 글을 비워 주는 제품이 많다 → 식약처 의약품안전나라 공개 문서(HTML 다운로드)에서 읽는다. 인증키 필요 없음 */
+async function nedrugDoc(seq, kind) {
+  if (!/^\d{6,12}$/.test(seq || '')) return '';
+  try {
+    const r = await fetch(`https://nedrug.mfds.go.kr/pbp/cmn/html/drb/${seq}/${kind}`, { headers: { 'user-agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(30000) });
+    if (!r.ok) return '';
+    return strip((await r.text()).replace(/<(script|style)[\s\S]*?<\/>/gi, '')).replace(/^(효능효과|용법용량)\s*/, '');
+  } catch (e) { return ''; } finally { await sleep(300); }
 }
 async function dgamt(p, m) {
   const q = queries(p.name)[0] || '';
@@ -124,10 +135,12 @@ if (todo.length) {
 let n = 0;
 for (const p of todo) {
   const m = OP ? await mfds(p).catch(e => { console.log('  식약처 오류', p.name, e.message); return undefined; }) : undefined;
+  if (m && !m.ee) m.ee = await nedrugDoc(m.seq, 'EE');
+  if (m && !m.ud) m.ud = await nedrugDoc(m.seq, 'UD');
   const d = await dgamt(p, m).catch(() => null);
   if (m === undefined && !d) continue;   // 오류 — 다음에 다시
   cache[p.name] = { m: m || null, d, at: new Date().toISOString().slice(0, 10), noMfds: !OP };
-  console.log(`  ${++n}/${todo.length} ${p.name} → ${m ? m.name : '식약처 없음'}${d ? ' · 약가 ' + d.payType : ''}`);
+  console.log(`  ${++n}/${todo.length} ${p.name} → ${m ? m.name + (m.ee ? '' : ' (효능효과 없음)') : '식약처 없음'}${d ? ' · 약가 ' + d.payType : ''}`);
   if (n % 10 === 0) fs.writeFileSync(cacheFile, JSON.stringify(cache, null, 1));
 }
 fs.writeFileSync(cacheFile, JSON.stringify(cache, null, 1));
