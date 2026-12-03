@@ -918,7 +918,8 @@ async function dongseonKbAdmin(request, env, url) {
       if (code) q.push("edi_code=" + encodeURIComponent(code));
       const r = await fetch(`https://apis.data.go.kr/1471000/${svc}/${op}?` + q.join("&"), { signal: AbortSignal.timeout(30000) });
       const raw = (await r.text()).slice(0, 3000000);   // 잘리면 JSON 을 못 읽는다 (2026-12-03: 400KB 에서 잘려 실패)
-      return json({ status: r.status, raw: safeMessage(raw, mk), key: env.MFDS_API_KEY ? "MFDS_API_KEY" : "HIRA_API_KEY" });
+      let safe = raw; for (const v of new Set([String(mk).trim(), k, encodeURIComponent(k)])) if (v) safe = safe.split(v).join("***");   // safeMessage 는 200자로 잘라서 쓰지 않음
+      return json({ status: r.status, raw: safe, key: env.MFDS_API_KEY ? "MFDS_API_KEY" : "HIRA_API_KEY" });
     }
     return json({ error: "action=create|upload|status|reset|products|mfds|dgamt" }, 400);
   } catch (e) { return json({ error: String(e.message || e) }, 502); }
