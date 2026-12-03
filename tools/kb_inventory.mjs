@@ -68,8 +68,9 @@ let OP = null;
 async function findOp() {
   for (const svc of ['DrugPrdtPrmsnInfoService08', 'DrugPrdtPrmsnInfoService07', 'DrugPrdtPrmsnInfoService06']) {
     for (const op of ['getDrugPrdtPrmsnDtlInq08', 'getDrugPrdtPrmsnDtlInq07', 'getDrugPrdtPrmsnDtlInq06', 'getDrugPrdtPrmsnDtlInq05', 'getDrugPrdtPrmsnDtlInq04', 'getDrugPrdtPrmsnDtlInq03']) {
-      const j = await api('mfds', `&svc=${svc}&op=${op}&name=${encodeURIComponent('타이레놀')}`).catch(e => ({ raw: String(e.message) }));
+      const j = await api('mfds', `&svc=${svc}&op=${op}&rows=1&name=${encodeURIComponent('타이레놀')}`).catch(e => ({ raw: String(e.message) }));
       const r = itemsOf(j.raw || '');
+      if (!r && /^\s*\{"header"/.test(j.raw || '')) console.log(`  ${svc}/${op}: 응답이 너무 커서 읽지 못함 (${(j.raw || '').length}자)`);
       if (r && r.items.length) { console.log('식약처 허가정보:', svc, op); return { svc, op }; }
       if (/SERVICE_KEY_IS_NOT_REGISTERED|등록되지 않은|not registered/i.test(j.raw || '')) console.log(`  ${svc}/${op}: 인증키가 이 서비스에 등록되지 않음`);
       await sleep(150);
@@ -80,7 +81,7 @@ async function findOp() {
 async function mfds(p) {
   const nums = (p.name.match(/\d+(?:\.\d+)?/g) || []);
   for (const q of queries(p.name)) {
-    const j = await api('mfds', `&svc=${OP.svc}&op=${OP.op}&name=${encodeURIComponent(q)}`);
+    const j = await api('mfds', `&svc=${OP.svc}&op=${OP.op}&rows=5&name=${encodeURIComponent(q)}`);
     const r = itemsOf(j.raw || ''); await sleep(120);
     if (!r || !r.items.length) continue;
     const score = it => { const n = pick(it, /^ITEM_NAME$/i).replace(/\s/g, ''); return (n.includes(q.replace(/\s/g, '')) ? 2 : 0) + nums.filter(x => n.includes(x)).length - (/취소|취하/.test(pick(it, /CANCEL_NAME/i)) ? 5 : 0); };

@@ -912,11 +912,12 @@ async function dongseonKbAdmin(request, env, url) {
       if (!/^DrugPrdtPrmsnInfoService0\d$/.test(svc) || !/^getDrugPrdt\w{1,40}$/.test(op)) return json({ error: "svc/op 형식" }, 400);
       const mk = env.MFDS_API_KEY || env.HIRA_API_KEY;   // 식약처 허가정보는 다른 data.go.kr 계정에서 승인됨 → Secrets MFDS_API_KEY (없으면 HIRA 키)
       let k = String(mk).trim(); if (/%[0-9A-Fa-f]{2}/.test(k)) { try { k = decodeURIComponent(k); } catch (e) { } }
-      const q = [`serviceKey=${encodeURIComponent(k)}`, "type=json", "pageNo=1", "numOfRows=10"];
+      const rows = Math.min(10, Math.max(1, parseInt(url.searchParams.get("rows"), 10) || 5));   // 허가정보는 1건에 첨부문서(주의사항 등)가 커서 적게
+      const q = [`serviceKey=${encodeURIComponent(k)}`, "type=json", "pageNo=1", "numOfRows=" + rows];
       if (name) q.push("item_name=" + encodeURIComponent(name));
       if (code) q.push("edi_code=" + encodeURIComponent(code));
       const r = await fetch(`https://apis.data.go.kr/1471000/${svc}/${op}?` + q.join("&"), { signal: AbortSignal.timeout(30000) });
-      const raw = (await r.text()).slice(0, 400000);
+      const raw = (await r.text()).slice(0, 3000000);   // 잘리면 JSON 을 못 읽는다 (2026-12-03: 400KB 에서 잘려 실패)
       return json({ status: r.status, raw: safeMessage(raw, mk), key: env.MFDS_API_KEY ? "MFDS_API_KEY" : "HIRA_API_KEY" });
     }
     return json({ error: "action=create|upload|status|reset|products|mfds|dgamt" }, 400);
