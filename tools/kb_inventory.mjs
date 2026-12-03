@@ -71,7 +71,7 @@ async function findOp() {
       const j = await api('mfds', `&svc=${svc}&op=${op}&rows=1&name=${encodeURIComponent('타이레놀')}`).catch(e => ({ raw: String(e.message) }));
       const r = itemsOf(j.raw || '');
       if (!r && /^\s*\{"header"/.test(j.raw || '')) console.log(`  ${svc}/${op}: 응답이 너무 커서 읽지 못함 (${(j.raw || '').length}자)`);
-      if (r && r.items.length) { console.log('식약처 허가정보:', svc, op); return { svc, op }; }
+      if (r && r.items.length) { console.log('식약처 허가정보:', svc, op); console.log('  필드:', Object.keys(r.items[0]).join(', ')); return { svc, op }; }
       if (/SERVICE_KEY_IS_NOT_REGISTERED|등록되지 않은|not registered/i.test(j.raw || '')) console.log(`  ${svc}/${op}: 인증키가 이 서비스에 등록되지 않음`);
       await sleep(150);
     }
@@ -80,17 +80,21 @@ async function findOp() {
 }
 async function mfds(p) {
   const nums = (p.name.match(/\d+(?:\.\d+)?/g) || []);
+  const hasNum = (s, x) => new RegExp('(^|[^0-9.])' + x.replace('.', '[.]') + '(?![0-9.])').test(s);   // '2.5' 가 '12.5' 에 걸리지 않게
   for (const q of queries(p.name)) {
-    const j = await api('mfds', `&svc=${OP.svc}&op=${OP.op}&rows=5&name=${encodeURIComponent(q)}`);
+    if (q.replace(/[^가-힣A-Za-z]/g, '').length < 3) continue;   // '세파' 처럼 짧은 이름은 엉뚱한 제품에 걸린다
+    const j = await api('mfds', `&svc=${OP.svc}&op=${OP.op}&rows=10&name=${encodeURIComponent(q)}`);
     const r = itemsOf(j.raw || ''); await sleep(120);
     if (!r || !r.items.length) continue;
-    const score = it => { const n = pick(it, /^ITEM_NAME$/i).replace(/\s/g, ''); return (n.includes(q.replace(/\s/g, '')) ? 2 : 0) + nums.filter(x => n.includes(x)).length - (/취소|취하/.test(pick(it, /CANCEL_NAME/i)) ? 5 : 0); };
+    const qn = q.replace(/\s/g, ''), nm = it => pick(it, /^ITEM_NAME$/i).replace(/\s/g, '');
+    const score = it => (nm(it).startsWith(qn) ? 4 : 0) + nums.filter(x => hasNum(nm(it), x)).length * 2 - (/취소|취하/.test(pick(it, /CANCEL_NAME/i)) ? 5 : 0);
     const it = r.items.slice().sort((a, b) => score(b) - score(a))[0];
+    const exact = nm(it).startsWith(qn), numOk = !nums.length || nums.some(x => hasNum(nm(it), x));
     return {
       q, name: pick(it, /^ITEM_NAME$/i), entp: pick(it, /^ENTP_NAME$/i), etc: pick(it, /ETC_OTC/i),
       chart: strip(pick(it, /^CHART$/i)), material: material(pick(it, /MATERIAL_NAME/i)), ingr: strip(pick(it, /MAIN_ITEM_INGR|ITEM_INGR_NAME|MAIN_INGR/i)),
-      ee: strip(pick(it, /EE_DOC_DATA/i)), ud: strip(pick(it, /UD_DOC_DATA/i)), pack: strip(pick(it, /PACK_UNIT/i)), edi: pick(it, /EDI_CODE/i),
-      cancel: pick(it, /CANCEL_NAME/i), others: r.total,
+      ee: strip(pick(it, /EE_DOC_DATA/i, /^EE_DOC/i, /EFCY|EFFECT/i)), ud: strip(pick(it, /UD_DOC_DATA/i, /^UD_DOC/i, /USE_METHOD/i)), pack: strip(pick(it, /PACK_UNIT/i)), edi: pick(it, /EDI_CODE/i),
+      cancel: pick(it, /CANCEL_NAME/i), others: r.total, exact, numOk,
     };
   }
   return null;
@@ -150,6 +154,8 @@ for (const [cat, list] of Object.entries(byCat)) {
       if (m.pack) L.push(`- 포장: ${cut(m.pack, 120)}`);
       if (m.ee) L.push(`- 쓰임새(허가 효능효과): ${cut(m.ee, 450)}`);
       if (m.ud) L.push(`- 용법용량(요약): ${cut(m.ud, 250)}`);
+      if (!m.exact) L.push(`- 주의: 식약처에서 '${m.q}'(으)로 찾은 이름이 재고 품목 이름과 정확히 같지 않다 — 같은 성분의 다른 회사 제품일 수 있다.`);
+      if (!m.numOk) L.push(`- 주의: 재고 품목 이름의 숫자(함량·용량)와 맞는 허가 제품을 찾지 못해 다른 함량 제품 정보다. 함량은 재고 품목 이름을 따른다.`);
       if (m.others > 1) L.push(`- 참고: 식약처에서 '${m.q}'(으)로 찾은 제품이 ${m.others}개여서 이름·함량이 가장 맞는 것을 골랐다. 함량이 다르면 위 정보와 다를 수 있다.`);
     } else {
       L.push(`- 식약처 의약품 허가정보에서 찾지 못함 (의료기기·화장품·키트이거나 이름이 다를 수 있음). 성분을 짐작하지 않는다.`);
