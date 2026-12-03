@@ -122,6 +122,21 @@ details p{margin-top:8px;font-size:16px}
 .sum h3{font-size:19px;margin-bottom:4px}
 .foot{margin-top:28px;text-align:center;color:var(--ink2);font-size:13.5px}
 
+/* search bar (2026-12-03) — sticky at the top; every match highlighted, ▲▼ moves through them */
+.find{position:sticky;top:env(safe-area-inset-top,0px);z-index:20;margin:0 calc(-1 * max(16px, env(safe-area-inset-left,0px)));padding:10px max(16px, env(safe-area-inset-left,0px));
+  background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(6px);border-bottom:1px solid var(--line)}
+.find-in{max-width:880px;margin:0 auto;display:flex;gap:8px;align-items:center}
+.find input{flex:1;min-width:0;font:500 16px var(--body);padding:9px 14px;border:1.5px solid var(--line);border-radius:12px;background:var(--paper);color:var(--ink)}
+.find input:focus{outline:none;border-color:var(--accent)}
+.find button{flex:none;width:40px;height:40px;border-radius:10px;border:1px solid var(--line);background:var(--paper);color:var(--ink);font-size:16px;cursor:pointer}
+.find button:hover:not(:disabled){border-color:var(--accent);color:var(--accent)}
+.find button:disabled{opacity:.4;cursor:default}
+.find button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.find .cnt{flex:none;min-width:64px;text-align:center;font:700 14px var(--body);color:var(--ink2);font-variant-numeric:tabular-nums}
+.find .cnt.none{color:var(--go)}
+mark.hl{background:#fde68a;color:#1d2433;border-radius:3px;padding:0 1px}
+mark.hl.cur{background:#f97316;color:#fff;box-shadow:0 0 0 2px #f97316}
+@media print{.find{display:none}}
 @media (max-width:620px){
   body{font-size:16px}
   .idea,.btns,.sum{grid-template-columns:minmax(0,1fr)}
@@ -142,6 +157,14 @@ details p{margin-top:8px;font-size:16px}
 <style>body{margin:0}img{max-width:100%}[hidden]{display:none!important}</style>
 </head>
 <body>
+<div class="find" role="search">
+  <div class="find-in">
+    <input id="findQ" type="search" placeholder="매뉴얼에서 찾기 (예: 직원, D/C, 슬립)" aria-label="매뉴얼에서 찾기" autocomplete="off">
+    <span class="cnt" id="findCnt" aria-live="polite"></span>
+    <button type="button" id="findPrev" title="이전 (Shift+Enter)" aria-label="이전 찾기" disabled>▲</button>
+    <button type="button" id="findNext" title="다음 (Enter)" aria-label="다음 찾기" disabled>▼</button>
+  </div>
+</div>
 <div class="wrap">
 
 <header class="hero">
@@ -196,7 +219,7 @@ details p{margin-top:8px;font-size:16px}
   <div class="lhead"><span class="num">1</span><h2>로그인하기</h2></div>
   <p class="say">주소창에 <b>bonafide-portal.com/dongseon</b> 을 적고 들어가요.</p>
   <div class="shot crop" style="--ar:1100/760;max-width:560px;justify-self:center;width:100%">
-    <img src="img/login.webp" alt="동선관리 로그인 화면: 아이디(이름), 비밀번호 칸과 로그인 버튼" loading="lazy">
+    <img src="img/login.webp" alt="동선관리 로그인 화면: 아이디(이름), 비밀번호 칸과 로그인 버튼">
     <span class="pin" style="left:33.5%;top:47.7%">1</span>
     <span class="pin" style="left:33.5%;top:57.4%">2</span>
     <span class="pin" style="left:33.5%;top:69.2%">3</span>
@@ -214,7 +237,7 @@ details p{margin-top:8px;font-size:16px}
   <div class="lhead"><span class="num">2</span><h2>화면 둘러보기</h2></div>
   <p class="say">버스 노선도를 떠올려 보세요. <b>세로 줄 하나가 방 하나</b>, <b>카드 한 장이 환자 한 명</b>이에요.</p>
   <div class="shot crop" style="--ar:2016/736">
-    <img src="img/board_top.webp" alt="동선관리 보드 화면: 위쪽 메뉴, 층 버튼, 방별 세로 줄과 환자 카드" loading="lazy">
+    <img src="img/board_top.webp" alt="동선관리 보드 화면: 위쪽 메뉴, 층 버튼, 방별 세로 줄과 환자 카드">
     <span class="pin" style="left:8.5%;top:4%">1</span>
     <span class="pin" style="left:26.3%;top:4%">2</span>
     <span class="pin" style="left:35.1%;top:4%">3</span>
@@ -241,7 +264,7 @@ details p{margin-top:8px;font-size:16px}
   <div class="lhead"><span class="num">3</span><h2>카드 읽는 법</h2></div>
   <p class="say">카드 한 장에 환자 정보와 지금 어디까지 왔는지가 다 적혀 있어요.</p>
   <div class="shot card">
-    <img src="img/card_route.webp" alt="환자 카드 한 장: 이름, 나이, 원내 시간, 동선, 지나온 방 기록, 진행과 종결 버튼" loading="lazy">
+    <img src="img/card_route.webp" alt="환자 카드 한 장: 이름, 나이, 원내 시간, 동선, 지나온 방 기록, 진행과 종결 버튼">
     <span class="pin" style="left:4%;top:7.1%">1</span>
     <span class="pin" style="left:4%;top:23.7%">2</span>
     <span class="pin" style="left:4%;top:31.8%">3</span>
@@ -275,18 +298,18 @@ details p{margin-top:8px;font-size:16px}
   </div>
   <div class="two">
     <figure>
-      <div class="shot card"><img src="img/card_wait.webp" alt="대기 중인 카드: 진행 버튼이 흰색" loading="lazy"></div>
+      <div class="shot card"><img src="img/card_wait.webp" alt="대기 중인 카드: 진행 버튼이 흰색"></div>
       <figcaption><b>대기 중</b> — 진행 버튼이 하얘요.</figcaption>
     </figure>
     <figure>
-      <div class="shot card"><img src="img/card_active.webp" alt="진행 중인 카드: 진행 버튼이 빨간색" loading="lazy"></div>
+      <div class="shot card"><img src="img/card_active.webp" alt="진행 중인 카드: 진행 버튼이 빨간색"></div>
       <figcaption><b>진행 중</b> — 진행 버튼이 빨개요.</figcaption>
     </figure>
   </div>
   <p class="tip"><b>진행을 잘못 눌렀어요?</b> 한 번 더 누르면 다시 대기로 돌아가요.</p>
   <div class="two">
     <figure>
-      <div class="shot card"><img src="img/card_exit.webp" alt="수납완료 방의 카드: 보라색 내보내기 버튼" loading="lazy"></div>
+      <div class="shot card"><img src="img/card_exit.webp" alt="수납완료 방의 카드: 보라색 내보내기 버튼"></div>
       <figcaption>맨 마지막 방(<b>수납완료</b>)에서는 종결 대신 보라색 <b>내보내기</b>가 나와요.</figcaption>
     </figure>
     <div class="say" style="display:grid;gap:10px;align-content:center">
@@ -317,10 +340,10 @@ details p{margin-top:8px;font-size:16px}
   <p class="say">대부분은 <b>비트에서 접수하면 카드가 저절로 생겨요.</b> 저절로 안 생겼을 때만 아래 방법을 써요.</p>
   <h3 style="font-size:21px">방법 1. 비트 접수 대기 줄에서 [접수]</h3>
   <p>보드 위에 이런 줄이 보이면, 환자 이름 옆 <span class="chip c-plain" style="background:#1d4ed8;color:#fff;border:0">접수</span> 를 눌러요. 정보가 채워진 창이 열려요.</p>
-  <div class="shot"><img src="img/bitbar.webp" alt="비트 접수 대기 줄: 환자 이름 옆에 접수, 무시 버튼" loading="lazy"></div>
+  <div class="shot"><img src="img/bitbar.webp" alt="비트 접수 대기 줄: 환자 이름 옆에 접수, 무시 버튼"></div>
   <h3 style="font-size:21px">방법 2. + 환자 검색으로 직접 만들기</h3>
   <div class="shot crop" style="--ar:2000/1150">
-    <img src="img/add_modal.webp" alt="환자 추가 창: 재진 환자 불러오기, 병록번호, 이름, 주민번호, 휴대폰, 진료의 칸과 저장 버튼" loading="lazy">
+    <img src="img/add_modal.webp" alt="환자 추가 창: 재진 환자 불러오기, 병록번호, 이름, 주민번호, 휴대폰, 진료의 칸과 저장 버튼">
     <span class="pin" style="left:44.4%;top:9.6%">1</span>
     <span class="pin" style="left:44.4%;top:24.2%">2</span>
     <span class="pin" style="left:94.1%;top:2.4%">3</span>
@@ -338,7 +361,7 @@ details p{margin-top:8px;font-size:16px}
   <div class="lhead"><span class="num">7</span><h2>환자 정보 창</h2></div>
   <p class="say">카드의 <b>이름이나 빈 곳을 누르면</b> 큰 창이 열려요. 여기서 환자 정보를 보고 고칠 수 있어요.</p>
   <div class="shot">
-    <img src="img/edit_modal.webp" alt="환자 정보 창: 위쪽 상태 버튼, 환자 동선 목록과 이동 버튼, 특이사항, 오늘 차팅, 방별 전달사항" loading="lazy">
+    <img src="img/edit_modal.webp" alt="환자 정보 창: 위쪽 상태 버튼, 환자 동선 목록과 이동 버튼, 특이사항, 오늘 차팅, 방별 전달사항">
     <span class="pin" style="left:47.8%;top:3.6%">1</span>
     <span class="pin" style="left:33.2%;top:34.7%">2</span>
     <span class="pin" style="left:16.4%;top:59%">3</span>
@@ -372,19 +395,19 @@ details p{margin-top:8px;font-size:16px}
   <div class="lhead"><span class="num">9</span><h2>카드에 붙는 표시</h2></div>
   <div class="two">
     <figure>
-      <div class="shot card"><img src="img/card_waitalarm.webp" alt="대기 12분 경고가 붙은 카드" loading="lazy"></div>
+      <div class="shot card"><img src="img/card_waitalarm.webp" alt="대기 12분 경고가 붙은 카드"></div>
       <figcaption><b>⏰ 대기 10분 넘음</b> — 오래 기다리는 환자예요. 시작했으면 <b>진행</b>을 눌러 주세요.</figcaption>
     </figure>
     <figure>
-      <div class="shot card"><img src="img/card_out.webp" alt="외출 중 표시가 붙은 흐린 카드와 복귀 버튼" loading="lazy"></div>
+      <div class="shot card"><img src="img/card_out.webp" alt="외출 중 표시가 붙은 흐린 카드와 복귀 버튼"></div>
       <figcaption><b>외출 중</b> — 환자가 잠깐 밖에 나갔어요. 시간이 멈춰요. 돌아오면 <b>복귀</b>를 눌러요.</figcaption>
     </figure>
   </div>
-  <div class="shot"><img src="img/waitalarm.webp" alt="화면 아래 대기 10분 넘음 확인 요망 알림: 사유 선택과 확인 버튼" loading="lazy"></div>
+  <div class="shot"><img src="img/waitalarm.webp" alt="화면 아래 대기 10분 넘음 확인 요망 알림: 사유 선택과 확인 버튼"></div>
   <p class="cap" style="margin-top:0">화면 아래에 빨간 알림이 뜨면 <b>사유를 고르고 확인</b>을 눌러요.</p>
   <div class="two">
     <figure>
-      <div class="shot card"><img src="img/card_star.webp" alt="지정 표시와 노란 왼쪽 줄이 있는 카드" loading="lazy"></div>
+      <div class="shot card"><img src="img/card_star.webp" alt="지정 표시와 노란 왼쪽 줄이 있는 카드"></div>
       <figcaption><b>☆ 지정</b> — 꼭 챙겨야 하는 환자예요. 카드 왼쪽에 노란 줄이 생겨요.</figcaption>
     </figure>
     <div style="display:grid;gap:10px;align-content:center;font-size:16px">
@@ -405,7 +428,7 @@ details p{margin-top:8px;font-size:16px}
   </div>
   <h3 style="font-size:21px">내보내기를 잘못 눌렀어요</h3>
   <div class="shot crop" style="--ar:2533/950">
-    <img src="img/visits.webp" alt="내원 목록 표: 다녀간 환자 줄 끝에 되돌리기 버튼" loading="lazy">
+    <img src="img/visits.webp" alt="내원 목록 표: 다녀간 환자 줄 끝에 되돌리기 버튼">
     <span class="pin" style="left:35.5%;top:4%">1</span>
     <span class="pin" style="left:80.4%;top:87.3%">2</span>
   </div>
@@ -420,10 +443,10 @@ details p{margin-top:8px;font-size:16px}
 <section class="lesson" id="dc">
   <div class="lhead"><span class="num">11</span><h2>처방 보기와 D/C</h2></div>
   <p class="say">원장님이 처방을 내면 카드에 초록색 <b>처방 N줄</b> 줄이 생겨요. 누르면 슬립 화면이 열려요.</p>
-  <div class="shot card"><img src="img/card_rx.webp" alt="처방 5줄 초록 줄이 생긴 카드" loading="lazy"></div>
+  <div class="shot card"><img src="img/card_rx.webp" alt="처방 5줄 초록 줄이 생긴 카드"></div>
   <p class="say"><b>D/C</b>는 오늘 처방 중 <b>하지 않기로 한 치료</b>를 표시하는 거예요. 예: 환자가 물리치료를 안 받고 갔어요.</p>
   <div class="shot" style="max-width:520px;justify-self:center;width:100%">
-    <img src="img/rx_dc.webp" alt="환자 정보 창의 처방내역 표: D/C 체크칸, 체크된 줄은 취소선과 누가·사유 표시" loading="lazy">
+    <img src="img/rx_dc.webp" alt="환자 정보 창의 처방내역 표: D/C 체크칸, 체크된 줄은 취소선과 누가·사유 표시">
     <span class="pin" style="left:7%;top:42.9%">1</span>
     <span class="pin" style="left:2%;top:58%">2</span>
     <span class="pin" style="left:30%;top:30.5%">3</span>
@@ -433,7 +456,7 @@ details p{margin-top:8px;font-size:16px}
     <li><span class="k">2</span><span><b>사유</b>를 골라요: 1 시간부족 · 2 원치않음 · 3 효과없음 · 4 비용부담 · 5 알수없음 · 6 기타. 그리고 꼭 <b>[저장]</b>을 눌러요. 저장해야 모두에게 알림이 가요.</span></li>
     <li><span class="k">3</span><span><b>묶음 D/C</b> — 물리치료 여러 줄을 한 번에 D/C 할 때 눌러요. 사유는 한 번만 골라요.</span></li>
   </ol>
-  <div class="shot" style="max-width:420px;justify-self:center;width:100%"><img src="img/dc_reason.webp" alt="D/C 사유를 고르는 작은 창: 1 시간부족부터 6 기타까지, 취소와 D/C 버튼" loading="lazy"></div>
+  <div class="shot" style="max-width:420px;justify-self:center;width:100%"><img src="img/dc_reason.webp" alt="D/C 사유를 고르는 작은 창: 1 시간부족부터 6 기타까지, 취소와 D/C 버튼"></div>
   <p class="tip"><b>비트에서 처방을 지우면</b> 1분 뒤 동선관리에도 <b>저절로 D/C</b>가 돼요. 다시 생기면 저절로 풀려요. <b>D/C를 잘못 했으면</b> 체크를 풀고 [저장]을 눌러요.</p>
 </section>
 
@@ -441,7 +464,7 @@ details p{margin-top:8px;font-size:16px}
 <section class="lesson" id="support">
   <div class="lhead"><span class="num">12</span><h2>진료지원 확인</h2></div>
   <p class="say">오늘 생긴 <b>D/C</b>와 원장님이 새로 쓴 <b>차팅</b>을 누군가 한 번 확인하는 곳이에요. 메뉴의 <b>[진료지원]</b>을 눌러요.</p>
-  <div class="shot" style="max-width:640px;justify-self:center;width:100%"><img src="img/support.webp" alt="진료지원 창: 환자별 D/C 줄과 오늘 차팅, 사유 변경과 확인 버튼" loading="lazy"></div>
+  <div class="shot" style="max-width:640px;justify-self:center;width:100%"><img src="img/support.webp" alt="진료지원 창: 환자별 D/C 줄과 오늘 차팅, 사유 변경과 확인 버튼"></div>
   <ol class="legend">
     <li><span class="k">1</span><span>D/C 줄을 보고 맞으면 <b>[확인]</b>. 사유가 비어 있으면 <b>[사유 입력]</b>부터 해요.</span></li>
     <li><span class="k">2</span><span>오늘 차팅도 읽고 <b>[확인]</b>. 원장님이 차팅을 고치면 다시 확인해야 해요.</span></li>
@@ -454,7 +477,7 @@ details p{margin-top:8px;font-size:16px}
 <section class="lesson" id="slip">
   <div class="lhead"><span class="num">13</span><h2>슬립 화면 보기</h2></div>
   <p class="say"><b>슬립</b>은 원장님이 적은 주사·치료 지시서예요. 메뉴의 <b>[슬립 화면]</b>을 누르거나, 카드의 초록 <b>처방 N줄</b>을 눌러요.</p>
-  <div class="shot crop" style="--ar:2448/1000"><img src="img/slip.webp" alt="슬립 화면: 왼쪽 환자 목록, 오른쪽 처방 줄과 슬립 인쇄 버튼" loading="lazy"></div>
+  <div class="shot crop" style="--ar:2448/1000"><img src="img/slip.webp" alt="슬립 화면: 왼쪽 환자 목록, 오른쪽 처방 줄과 슬립 인쇄 버튼"></div>
   <ol class="legend">
     <li><span class="k">1</span><span><b>왼쪽</b>은 오늘 처방이 온 환자 목록이에요. 맨 위가 가장 최근이에요. 이름을 누르면 오른쪽에 보여요.</span></li>
     <li><span class="k">2</span><span><b>노란 표시</b>(진료원장님 주사, 준비: prone, 그린, 약처방 있음)는 준비할 것을 알려 줘요. 빨간 글씨는 꼭 봐야 할 낱말이에요.</span></li>
@@ -468,14 +491,14 @@ details p{margin-top:8px;font-size:16px}
 <section class="lesson" id="consent">
   <div class="lhead"><span class="num">14</span><h2>동의서 받기</h2></div>
   <p class="say">주사·충격파 같은 <b>비급여 치료</b> 전에 환자에게 서명을 받아요. 메뉴의 <b>[동의서]</b>를 눌러요.</p>
-  <div class="shot crop" style="--ar:2448/1180"><img src="img/consent_desk.webp" alt="동의서 화면: 왼쪽 서명할 환자 목록(미서명 표시), 오른쪽 비급여 항목과 금액, 동의서 작성 버튼" loading="lazy"></div>
+  <div class="shot crop" style="--ar:2448/1180"><img src="img/consent_desk.webp" alt="동의서 화면: 왼쪽 서명할 환자 목록(미서명 표시), 오른쪽 비급여 항목과 금액, 동의서 작성 버튼"></div>
   <ol class="road">
     <li><span class="stop" aria-hidden="true">1</span><div><h3>왼쪽에서 환자를 골라요</h3><p><b>미서명</b>이 붙은 환자가 서명할 사람이에요. 오른쪽에 비급여 항목과 <b>금액(비트)</b>이 저절로 나와요.</p></div></li>
     <li><span class="stop" aria-hidden="true">2</span><div><h3>[동의서 작성 (서명)]을 눌러요</h3><p>태블릿을 환자에게 드려요.</p></div></li>
     <li><span class="stop" aria-hidden="true">3</span><div><h3>환자가 읽고 [동의]를 누르고 서명해요</h3><p>동의를 눌러야 서명 칸이 열려요. 보호자가 쓰면 <b>보호자</b>를 고르고 관계(예: 모)를 적어요. 잘못 쓰면 <b>[다시 서명]</b>.</p></div></li>
     <li><span class="stop" aria-hidden="true">4</span><div><h3>[저장]</h3><p>목록에 <b>✔ 서명 완료</b>가 떠요. 서명한 환자는 목록 아래로 내려가요.</p></div></li>
   </ol>
-  <div class="shot" style="max-width:600px;justify-self:center;width:100%"><img src="img/consent_form.webp" alt="진료 동의서 서명 화면: 안내 사항, 동의 사항, 개인정보 동의, 서명 칸, 저장 버튼" loading="lazy"></div>
+  <div class="shot" style="max-width:600px;justify-self:center;width:100%"><img src="img/consent_form.webp" alt="진료 동의서 서명 화면: 안내 사항, 동의 사항, 개인정보 동의, 서명 칸, 저장 버튼"></div>
   <p class="tip"><b>[◀ 목록 접기]</b>를 누르면 다른 환자 이름이 안 보여요. 환자에게 화면을 보여 줄 때 눌러요. 저장한 동의서는 <b>환자 정보 창 → 비급여 동의서</b>에서 다시 보고 인쇄할 수 있어요.</p>
 </section>
 
@@ -484,7 +507,7 @@ details p{margin-top:8px;font-size:16px}
   <div class="lhead"><span class="num">15</span><h2>4층 비급여 치료 예약</h2></div>
   <p class="say">충격파·신장분사·도수 같은 4층 비급여 치료 시간표예요. 메뉴의 <b>[4층 비급여 치료]</b>를 눌러요. 위쪽이 치료사, 왼쪽이 시간이에요.</p>
   <div class="shot">
-    <img src="img/pt4_sched.webp" alt="4층 비급여 예약리스트: 치료사별 세로 줄, 15분 단위 시간, 예약된 환자 칸과 치료코드, 점심 회색 줄" loading="lazy">
+    <img src="img/pt4_sched.webp" alt="4층 비급여 예약리스트: 치료사별 세로 줄, 15분 단위 시간, 예약된 환자 칸과 치료코드, 점심 회색 줄">
     <span class="pin" style="left:17.8%;top:14.2%">1</span>
     <span class="pin" style="left:22%;top:39.1%">2</span>
     <span class="pin" style="left:22.2%;top:78.8%">3</span>
@@ -500,7 +523,7 @@ details p{margin-top:8px;font-size:16px}
     <li><span class="k">5</span><span><b>표시 칸</b>에 "." 을 넣으면 <b>내원</b> — 환자 칸이 노랗게 바뀌어요.</span></li>
     <li><span class="k">6</span><span><b>회색</b>은 점심·비근무 시간이에요.</span></li>
   </ol>
-  <div class="shot" style="max-width:560px;justify-self:center;width:100%"><img src="img/pt4_edit.webp" alt="예약 수정 창: 치료사, 시작, 길이, 차트번호, 진료실, 이름, 방문수, 치료코드, 메모, 색, 방문 체크·취소로 옮기기·삭제 버튼" loading="lazy"></div>
+  <div class="shot" style="max-width:560px;justify-self:center;width:100%"><img src="img/pt4_edit.webp" alt="예약 수정 창: 치료사, 시작, 길이, 차트번호, 진료실, 이름, 방문수, 치료코드, 메모, 색, 방문 체크·취소로 옮기기·삭제 버튼"></div>
   <div class="sum">
     <div><h3>시간·치료사 바꾸기</h3>예약 칸을 누르고 시작·길이·치료사를 바꾼 뒤 [저장].</div>
     <div><h3>다른 날로</h3>"다른 날로"에서 날짜를 고르고 <b>[옮기기]</b>. 다음 예약을 만들 때는 <b>[복사]</b> (방문수 +1).</div>
@@ -517,17 +540,17 @@ details p{margin-top:8px;font-size:16px}
   <p class="say">3층이 붐빌 때, C-Arm 전에 <b>4층 물리치료를 먼저</b> 보낼 때가 있어요. 그때는 카드를 옮기지 않고 <b>[4층] 체크</b>만 해요.</p>
   <div class="two">
     <figure>
-      <div class="shot card"><img src="img/f4_chk_off.webp" alt="3층 카드 오른쪽 위의 4층 체크칸(체크 안 됨)" loading="lazy"></div>
+      <div class="shot card"><img src="img/f4_chk_off.webp" alt="3층 카드 오른쪽 위의 4층 체크칸(체크 안 됨)"></div>
       <figcaption>① 3층 카드 오른쪽 위 <b>☐ 4층</b>을 눌러요.</figcaption>
     </figure>
     <figure>
-      <div class="shot card"><img src="img/f4_chk_on.webp" alt="4층 체크칸이 초록색으로 켜진 3층 카드" loading="lazy"></div>
+      <div class="shot card"><img src="img/f4_chk_on.webp" alt="4층 체크칸이 초록색으로 켜진 3층 카드"></div>
       <figcaption>② 초록색 <b>✔ 4층</b>이 되면 끝. 카드는 3층 방에 그대로 있어요.</figcaption>
     </figure>
   </div>
   <div class="two">
     <figure>
-      <div class="shot crop" style="--ar:632/270"><img src="img/f4_ghost_col.webp" alt="4층 화면의 3,4층 이동 줄에 생긴 점선 카드: 이름, 인쇄 버튼, 3층 체크칸, 4층감 김간호 06:02" loading="lazy"></div>
+      <div class="shot crop" style="--ar:632/270"><img src="img/f4_ghost_col.webp" alt="4층 화면의 3,4층 이동 줄에 생긴 점선 카드: 이름, 인쇄 버튼, 3층 체크칸, 4층감 김간호 06:02"></div>
       <figcaption>③ <b>4층 화면</b>의 <b>"3,4층 이동"</b> 줄에 점선 카드가 생겨요. 몇 분 지났는지, 누가 보냈는지 보여요.</figcaption>
     </figure>
     <div style="display:grid;gap:10px;align-content:center;font-size:16px">
@@ -543,7 +566,7 @@ details p{margin-top:8px;font-size:16px}
 <section class="lesson" id="rec">
   <div class="lhead"><span class="num">17</span><h2>녹음 설정</h2></div>
   <p class="say">진료 내용을 진료실 PC 마이크로 녹음해 <b>외장하드</b>에 저장해요. <b>진료실 PC에서 한 번만</b> 설정하면 돼요. 메뉴의 <b>[녹음]</b>을 눌러요.</p>
-  <div class="shot" style="max-width:520px;justify-self:center;width:100%"><img src="img/rec_dlg.webp" alt="진료 녹음 설정 창: 녹음할 진료실, 저장 폴더, 마이크, 받아쓰기, 5초 시험 녹음, 저장·켜기 버튼" loading="lazy"></div>
+  <div class="shot" style="max-width:520px;justify-self:center;width:100%"><img src="img/rec_dlg.webp" alt="진료 녹음 설정 창: 녹음할 진료실, 저장 폴더, 마이크, 받아쓰기, 5초 시험 녹음, 저장·켜기 버튼"></div>
   <ol class="road">
     <li><span class="stop" aria-hidden="true">1</span><div><h3>녹음할 진료실을 골라요</h3><p>이 PC가 있는 진료실이에요. 예: 진료실1</p></div></li>
     <li><span class="stop" aria-hidden="true">2</span><div><h3>[폴더 고르기 (외장하드)]</h3><p>외장하드의 녹음 폴더를 고르고, 크롬이 물으면 <b>허용</b>을 눌러요.</p></div></li>
@@ -563,7 +586,7 @@ details p{margin-top:8px;font-size:16px}
 <section class="lesson" id="procdoc">
   <div class="lhead"><span class="num">18</span><h2>진료·술기 원장님 고르기</h2></div>
   <p class="say"><b>C-Arm · Sono · 처치실 · 근전도검사</b> 카드에는 원장님 칸이 <b>두 개</b> 있어요.</p>
-  <div class="shot card"><img src="img/card_proc.webp" alt="C-Arm 카드: 진료 김원장, 술기 박원장 두 칸" loading="lazy"></div>
+  <div class="shot card"><img src="img/card_proc.webp" alt="C-Arm 카드: 진료 김원장, 술기 박원장 두 칸"></div>
   <div class="sum">
     <div><h3>진료</h3>이 환자를 <b>진료하신 원장님</b>이에요. 비트 처방을 낸 원장님이 저절로 들어가요. 다르면 고쳐요.</div>
     <div><h3>술기</h3>이 방에서 <b>주사·시술을 직접 하신 원장님</b>이에요. 시술이 끝나면 꼭 맞는 분을 골라요.</div>
@@ -576,7 +599,7 @@ details p{margin-top:8px;font-size:16px}
 <section class="lesson" id="route">
   <div class="lhead"><span class="num">19</span><h2>환자 동선 바꾸기</h2></div>
   <p class="say">환자가 갈 방 순서(동선)는 <b>환자 정보 창 → 환자 동선</b>에서 바꿔요.</p>
-  <div class="shot" style="max-width:460px;justify-self:center;width:100%"><img src="img/route_edit.webp" alt="환자 동선 편집: 루틴 동선 버튼, 방 목록(이동·위아래·삭제 버튼, 지금 표시), 아래 방 추가 버튼들" loading="lazy"></div>
+  <div class="shot" style="max-width:460px;justify-self:center;width:100%"><img src="img/route_edit.webp" alt="환자 동선 편집: 루틴 동선 버튼, 방 목록(이동·위아래·삭제 버튼, 지금 표시), 아래 방 추가 버튼들"></div>
   <div class="sum">
     <div><h3>방 더하기</h3>아래 <b>방 이름 +</b> 버튼을 눌러요. 수납대기·수납완료 <b>앞에</b> 자동으로 들어가요.</div>
     <div><h3>한 번에 넣기</h3>위의 <b>🧩 루틴 동선</b> 버튼은 자주 쓰는 순서를 한 번에 넣어요.</div>
@@ -592,7 +615,7 @@ details p{margin-top:8px;font-size:16px}
 <section class="lesson" id="visits">
   <div class="lhead"><span class="num">20</span><h2>내원 목록 보기</h2></div>
   <p class="say">위쪽 <b>[내원 목록]</b>을 누르면 그날 온 환자가 표로 나와요. 오늘은 아직 병원에 있는 환자도 함께 보여요.</p>
-  <div class="shot crop" style="--ar:2533/950"><img src="img/visits.webp" alt="내원 목록 표: 접수번호, 이름, 병록번호, 진료의, 거친 방, 접수, 원내시간, 완료, 되돌리기·서류·기록 버튼" loading="lazy"></div>
+  <div class="shot crop" style="--ar:2533/950"><img src="img/visits.webp" alt="내원 목록 표: 접수번호, 이름, 병록번호, 진료의, 거친 방, 접수, 원내시간, 완료, 되돌리기·서류·기록 버튼"></div>
   <div class="sum">
     <div><h3>날짜 바꾸기</h3><b>◀ ▶</b> 또는 날짜 칸. <b>전체 방</b>을 바꾸면 그 방을 거친 사람만 보여요.</div>
     <div><h3>정렬</h3>표 맨 위 제목(이름, 접수, 원내시간…)을 누르면 순서가 바뀌어요.</div>
@@ -607,9 +630,9 @@ details p{margin-top:8px;font-size:16px}
   <div class="lhead"><span class="num">21</span><h2>환자 관리</h2></div>
   <p class="say">환자의 <b>지난 내원 기록</b>을 모두 보는 곳이에요. 메뉴의 <b>[환자 관리]</b>를 눌러요.</p>
   <div class="two">
-    <figure><div class="shot"><img src="img/hist_list.webp" alt="환자 관리 목록: 검색칸, 날짜, 오늘·이번 주·이번 달·전체, 환자별 방문 횟수와 마지막 방문일" loading="lazy"></div>
+    <figure><div class="shot"><img src="img/hist_list.webp" alt="환자 관리 목록: 검색칸, 날짜, 오늘·이번 주·이번 달·전체, 환자별 방문 횟수와 마지막 방문일"></div>
       <figcaption>① 이름이나 병록번호로 찾거나, 오늘·이번 주·이번 달로 골라요.</figcaption></figure>
-    <figure><div class="shot"><img src="img/hist_detail.webp" alt="환자 한 명의 기록: 특이사항, 지난 내원(진료의, 차팅, 동선, 방별 시간)" loading="lazy"></div>
+    <figure><div class="shot"><img src="img/hist_detail.webp" alt="환자 한 명의 기록: 특이사항, 지난 내원(진료의, 차팅, 동선, 방별 시간)"></div>
       <figcaption>② 환자를 누르면 특이사항과 지난 내원(진료의·차팅·동선·방별 시간)이 나와요.</figcaption></figure>
   </div>
   <p class="tip"><b>비트에서 접수했는데 카드가 없어요?</b> 아래 <b>[🔍 비트 접수 찾기]</b> → 이름이나 차트번호를 적으면 이유가 나와요. 오늘 것이면 <b>[지금 카드 만들기]</b>.</p>
@@ -620,10 +643,10 @@ details p{margin-top:8px;font-size:16px}
   <div class="lhead"><span class="num">22</span><h2>서류 발급</h2></div>
   <p class="say">환자는 <b>태블릿</b>으로 서류를 신청하고, 직원은 동선관리에서 받아요.</p>
   <h3 style="font-size:21px">환자 — 태블릿에서</h3>
-  <div class="shot crop" style="--ar:2380/1100"><img src="img/docs_tab3.webp" alt="서류 발급 태블릿 화면: 발급 대상, 본인 확인, 서류 선택, 발급 기간 단계와 무료·유료 서류 목록" loading="lazy"></div>
+  <div class="shot crop" style="--ar:2380/1100"><img src="img/docs_tab3.webp" alt="서류 발급 태블릿 화면: 발급 대상, 본인 확인, 서류 선택, 발급 기간 단계와 무료·유료 서류 목록"></div>
   <p>화면을 누르고 <b>발급 대상 → 본인 확인(이름·생년월일) → 서류 선택 → 발급 기간</b> 순서로 고른 뒤 <b>[신청하기]</b>. 끝나면 "태블릿 옆의 벨을 눌러 주세요"가 나와요.</p>
   <h3 style="font-size:21px">직원 — 동선관리에서</h3>
-  <div class="shot" style="max-width:600px;justify-self:center;width:100%"><img src="img/docreqs.webp" alt="서류 발급 신청 창: 신청한 환자, 서류, 기간, 발급 완료 버튼과 완료된 줄의 되돌리기" loading="lazy"></div>
+  <div class="shot" style="max-width:600px;justify-self:center;width:100%"><img src="img/docreqs.webp" alt="서류 발급 신청 창: 신청한 환자, 서류, 기간, 발급 완료 버튼과 완료된 줄의 되돌리기"></div>
   <ol class="legend">
     <li><span class="k">1</span><span>신청이 오면 소리가 나고 메뉴 <b>[서류발급]</b>에 빨간 숫자가 떠요.</span></li>
     <li><span class="k">2</span><span>[서류발급]을 눌러 신청한 서류와 기간을 보고 서류를 만들어요. 내원 목록의 <b>[서류]</b> 버튼으로 서류 작성 창을 열 수 있어요.</span></li>
@@ -642,9 +665,9 @@ details p{margin-top:8px;font-size:16px}
     <li><span class="stop" aria-hidden="true">3</span><div><h3>[컨트롤 숨기기] → 키보드 F11</h3><p>F11은 화면 전체로 키우는 키예요.</p></div></li>
   </ol>
   <div class="two">
-    <figure><div class="shot crop" style="--ar:2448/560"><img src="img/wait_ctrl.webp" alt="대기화면 위쪽 설정 줄: 양식, 안내 문구, 방 버튼, 회전, 주사팀 배너, 글자, 안내, 배경, 컨트롤 숨기기, 닫기" loading="lazy"></div>
+    <figure><div class="shot crop" style="--ar:2448/560"><img src="img/wait_ctrl.webp" alt="대기화면 위쪽 설정 줄: 양식, 안내 문구, 방 버튼, 회전, 주사팀 배너, 글자, 안내, 배경, 컨트롤 숨기기, 닫기"></div>
       <figcaption>설정 줄 — 방 버튼, 회전, 글자 %, 컨트롤 숨기기, 닫기</figcaption></figure>
-    <figure><div class="shot"><img src="img/wait_tv.webp" alt="환자가 보는 대기화면: 큰 안내 문구, 방 이름, 대기 표시와 가려진 이름" loading="lazy"></div>
+    <figure><div class="shot"><img src="img/wait_tv.webp" alt="환자가 보는 대기화면: 큰 안내 문구, 방 이름, 대기 표시와 가려진 이름"></div>
       <figcaption>환자가 보는 화면 — 진행 → 준비 → 대기 순서</figcaption></figure>
   </div>
   <p class="tip"><b>다시 설정하려면</b> 오른쪽 아래 <b>⚙</b>를 누르거나 Esc·화면 두 번 누르기. 끝낼 때는 <b>[✕ 닫기]</b>, 그리고 F11. 설정은 그 PC에 저장돼서 다음에도 그대로예요.</p>
@@ -659,7 +682,7 @@ details p{margin-top:8px;font-size:16px}
     <li><span class="stop" aria-hidden="true">2</span><div><h3>가져올 기록의 [이 날로 가져오기]</h3><p>지금 보고 있는 날짜로 가져와요. 방문수는 <b>+1</b> 이 돼요.</p></div></li>
     <li><span class="stop" aria-hidden="true">3</span><div><h3>시간·치료사 확인 → [저장]</h3><p>같은 치료사·같은 시간이 먼저 들어가요. 다르면 고쳐요.</p></div></li>
   </ol>
-  <div class="shot" style="max-width:560px;justify-self:center;width:100%"><img src="img/pt4_pick.webp" alt="지난 기록을 이 날로 가져오기 창: 치료사, 시작, 길이, 차트번호, 이름, 방문수 4, 치료코드, 메모가 채워져 있음" loading="lazy"></div>
+  <div class="shot" style="max-width:560px;justify-self:center;width:100%"><img src="img/pt4_pick.webp" alt="지난 기록을 이 날로 가져오기 창: 치료사, 시작, 길이, 차트번호, 이름, 방문수 4, 치료코드, 메모가 채워져 있음"></div>
   <div class="sum">
     <div><h3>처방 나온 1회차</h3>오늘 처음 처방이 나온 환자는 <b>오늘 표 위</b>에 따로 떠요. <b>[이 날로 가져오기]</b> 또는 <b>[+ 추가]</b>로 바로 예약해요.</div>
     <div><h3>여러 개 한 번에</h3>칸을 끌어 고르거나 Ctrl+클릭 → <b>Ctrl+C</b> → 다른 날 칸 → <b>Ctrl+V</b>.</div>
@@ -671,9 +694,9 @@ details p{margin-top:8px;font-size:16px}
 <section class="lesson" id="kbnurse">
   <div class="lhead"><span class="num">25</span><h2>고시 체크 · 간호 체크</h2></div>
   <div class="two">
-    <figure><div class="shot crop" style="--ar:992/520"><img src="img/kb.webp" alt="고시 체크 창: 질문, 요약 답변, 근거 문서 이름과 쪽" loading="lazy"></div>
+    <figure><div class="shot crop" style="--ar:992/520"><img src="img/kb.webp" alt="고시 체크 창: 질문, 요약 답변, 근거 문서 이름과 쪽"></div>
       <figcaption><b>고시 체크</b> — 보험·청구 규칙을 물어보는 채팅이에요.</figcaption></figure>
-    <figure><div class="shot"><img src="img/nurse.webp" alt="간호 체크: 간호팀 신규입사자 안내문 첫 화면, 검색, 인쇄, 자주 찾는 업무, 안내문 메뉴" loading="lazy"></div>
+    <figure><div class="shot"><img src="img/nurse.webp" alt="간호 체크: 간호팀 신규입사자 안내문 첫 화면, 검색, 인쇄, 자주 찾는 업무, 안내문 메뉴"></div>
       <figcaption><b>간호 체크</b> — 간호팀 업무 안내문이에요.</figcaption></figure>
   </div>
   <div class="sum">
@@ -688,7 +711,7 @@ details p{margin-top:8px;font-size:16px}
 <section class="lesson" id="alerts">
   <div class="lhead"><span class="num">26</span><h2>화면에 뜨는 알림</h2></div>
   <h3 style="font-size:21px">화면 아래</h3>
-  <div class="shot"><img src="img/waitalarm.webp" alt="화면 아래 빨간 상자: 대기 10분 넘음 확인 요망, 환자 이름, 사유 선택, 확인" loading="lazy"></div>
+  <div class="shot"><img src="img/waitalarm.webp" alt="화면 아래 빨간 상자: 대기 10분 넘음 확인 요망, 환자 이름, 사유 선택, 확인"></div>
   <div class="sum">
     <div><h3>⏰ 대기 10분 넘음 — 확인 요망</h3>대기만 10분 넘은 환자예요. <b>사유 선택</b>에서 <b>대기 길어짐 / 동선관리 미사용 / 환자 체크 누락</b> 중 하나를 고르고 <b>[확인]</b>. 이미 치료 중이었으면 카드의 <b>진행</b>을 눌러요.</div>
     <div><h3>왼쪽 아래 — 녹음</h3>녹음하는 PC에만 떠요. 빨강 = 녹음 중, 노랑 "권한 필요 — 누르기" = 눌러서 허용 (17장).</div>
@@ -696,13 +719,13 @@ details p{margin-top:8px;font-size:16px}
     <div><h3>👁 보기 전용 (게스트)</h3>게스트 계정은 보기만 되고 저장은 안 돼요.</div>
   </div>
   <h3 style="font-size:21px">화면 위 가운데 (잠깐 떴다 사라짐)</h3>
-  <div class="shot" style="max-width:560px"><img src="img/toast.webp" alt="화면 위 가운데 알림: 비트 수납완료" loading="lazy"></div>
+  <div class="shot" style="max-width:560px"><img src="img/toast.webp" alt="화면 위 가운데 알림: 비트 수납완료"></div>
   <p><b>○○ 도착 · 전달사항 · 답장 · 비트 수납완료 · 비트 접수취소 · 카드 없는 비트 접수 · 동명이인 확인 · 서류 발급 신청</b> 등이 소리와 함께 7초 동안 떠요. 계정 창에서 종류별로 끌 수 있어요.</p>
   <h3 style="font-size:21px">카드 위</h3>
   <div class="two">
-    <figure><div class="shot card"><img src="img/card_pt4soon.webp" alt="주황 테두리 카드: 4층 예약 14:30 김치료 5분 전" loading="lazy"></div>
+    <figure><div class="shot card"><img src="img/card_pt4soon.webp" alt="주황 테두리 카드: 4층 예약 14:30 김치료 5분 전"></div>
       <figcaption><b>🔔 4층 예약 14:30 · 5분 전</b> — 4층에 올려 보낼 시간이에요.</figcaption></figure>
-    <figure><div class="shot card"><img src="img/card_waitalarm.webp" alt="대기 12분 진행을 눌러 주세요 표시가 있는 카드" loading="lazy"></div>
+    <figure><div class="shot card"><img src="img/card_waitalarm.webp" alt="대기 12분 진행을 눌러 주세요 표시가 있는 카드"></div>
       <figcaption><b>⏰ 대기 N분 — 진행을 눌러 주세요</b> — 치료 중이면 진행을 눌러요.</figcaption></figure>
   </div>
   <p class="tip">그 밖에: <b>30분 대기 / 1시간 대기</b>(대기실에 오래 있음), <b>비트 수납완료</b>(초록 카드, 금액이 바뀌면 깜빡임), <b>주차권 안내 [지급]</b>(수납에서), 메뉴 버튼의 빨간 숫자(서류발급·전체알람·처방 확인 — 눌러서 확인).</p>
@@ -725,11 +748,11 @@ details p{margin-top:8px;font-size:16px}
   <p class="say">새로 온 직원의 계정은 <b>누구나</b> 만들 수 있어요. 세 번만 누르면 돼요.</p>
   <ol class="road">
     <li><span class="stop" aria-hidden="true">👤</span><div><h3>오른쪽 위 내 이름을 눌러요</h3><p>계정 창이 열려요.</p>
-      <div class="shot" style="max-width:150px;margin-top:8px"><img src="img/userpill.webp" alt="화면 위쪽의 내 이름 버튼" loading="lazy"></div></div></li>
+      <div class="shot" style="max-width:150px;margin-top:8px"><img src="img/userpill.webp" alt="화면 위쪽의 내 이름 버튼"></div></div></li>
     <li><span class="stop" aria-hidden="true">➕</span><div><h3>맨 아래 [계정 추가]를 눌러요</h3><p>"새 직원 추가" 칸에 있어요.</p>
-      <div class="shot" style="max-width:440px;margin-top:8px"><img src="img/acc_add.webp" alt="계정 창의 새 직원 추가 칸과 계정 추가 버튼" loading="lazy"></div></div></li>
+      <div class="shot" style="max-width:440px;margin-top:8px"><img src="img/acc_add.webp" alt="계정 창의 새 직원 추가 칸과 계정 추가 버튼"></div></div></li>
     <li><span class="stop" aria-hidden="true">✍️</span><div><h3>이름 · 파트 · 비밀번호를 적고 [저장]</h3><p>아래 그림처럼 적어요.</p>
-      <div class="shot" style="max-width:340px;margin-top:8px"><img src="img/staff_add.webp" alt="계정 추가 창: 아이디(이름), 권한 직원, 파트, 비밀번호 칸과 저장 버튼" loading="lazy"></div></div></li>
+      <div class="shot" style="max-width:340px;margin-top:8px"><img src="img/staff_add.webp" alt="계정 추가 창: 아이디(이름), 권한 직원, 파트, 비밀번호 칸과 저장 버튼"></div></div></li>
   </ol>
   <ol class="legend">
     <li><span class="k">1</span><span><b>아이디</b> = 새 직원의 <b>이름</b>이에요. 로그인할 때 이 이름을 그대로 적어요.</span></li>
@@ -779,6 +802,40 @@ details p{margin-top:8px;font-size:16px}
 
 <p class="foot">반듯한정형외과 동선관리 사용법 · 그림 속 환자 이름과 번호는 모두 연습용 가짜예요.</p>
 </div>
+<script>
+/* 매뉴얼 찾기 (2026-12-03 요청): 낱말을 적으면 본문 속 같은 낱말을 모두 노랗게, ▲▼(Enter·Shift+Enter)로 하나씩 옮겨 가며 보여 준다.
+   대소문자 무시. 접힌 '자주 묻는 질문' 안에 있으면 펼친다. Ctrl+F 나 / 를 누르면 찾기 칸으로 */
+(function(){
+  const root=document.querySelector('.wrap'),q=document.getElementById('findQ'),cnt=document.getElementById('findCnt'),
+        prev=document.getElementById('findPrev'),next=document.getElementById('findNext');
+  if(!root||!q)return;
+  let marks=[],cur=-1,timer=null;
+  const smooth=()=>!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches);
+  function clear(){const ps=new Set();marks.forEach(m=>{const p=m.parentNode;if(!p)return;p.replaceChild(document.createTextNode(m.textContent),m);ps.add(p);});ps.forEach(p=>p.normalize());marks=[];cur=-1;}
+  function upd(){const n=marks.length,has=q.value.trim()!=='';cnt.textContent=has?(n?(cur+1)+' / '+n:'없음'):'';cnt.classList.toggle('none',has&&!n);prev.disabled=next.disabled=!n;}
+  function go(k){if(!marks.length)return;if(cur>=0&&marks[cur])marks[cur].classList.remove('cur');cur=(k+marks.length)%marks.length;const m=marks[cur];m.classList.add('cur');
+    const d=m.closest('details');if(d&&!d.open)d.open=true;m.scrollIntoView({block:'center',behavior:smooth()?'smooth':'auto'});upd();
+    /* 위쪽 그림이 늦게 불러와져 자리가 밀리면 한 번 더 맞춘다 */
+    const k0=cur;setTimeout(()=>{if(cur!==k0||!marks[cur])return;const r=marks[cur].getBoundingClientRect();if(r.top<90||r.bottom>innerHeight-20)marks[cur].scrollIntoView({block:'center'});},700);}
+  function run(){clear();const s=q.value.trim();if(!s){upd();return;}const low=s.toLowerCase();
+    const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT,{acceptNode:n=>{const p=n.parentElement;if(!p||p.closest('script,style'))return NodeFilter.FILTER_REJECT;
+      return n.nodeValue.toLowerCase().indexOf(low)>=0?NodeFilter.FILTER_ACCEPT:NodeFilter.FILTER_SKIP;}});
+    const nodes=[];while(w.nextNode())nodes.push(w.currentNode);
+    nodes.forEach(n=>{const t=n.nodeValue,tl=t.toLowerCase(),f=document.createDocumentFragment();let i=0,j;
+      while((j=tl.indexOf(low,i))>=0){if(j>i)f.appendChild(document.createTextNode(t.slice(i,j)));const m=document.createElement('mark');m.className='hl';m.textContent=t.slice(j,j+s.length);f.appendChild(m);marks.push(m);i=j+s.length;}
+      if(i<t.length)f.appendChild(document.createTextNode(t.slice(i)));n.parentNode.replaceChild(f,n);});
+    if(marks.length)go(0);else upd();}
+  q.addEventListener('input',()=>{clearTimeout(timer);timer=setTimeout(run,200);});
+  q.addEventListener('keydown',e=>{if(e.isComposing)return;
+    if(e.key==='Enter'){e.preventDefault();clearTimeout(timer);if(!marks.length&&q.value.trim()){run();return;}go(e.shiftKey?cur-1:cur+1);}
+    else if(e.key==='Escape'){q.value='';run();}});
+  prev.addEventListener('click',()=>go(cur-1));next.addEventListener('click',()=>go(cur+1));
+  document.addEventListener('keydown',e=>{if(e.target===q)return;
+    if((e.ctrlKey||e.metaKey)&&(e.key==='f'||e.key==='F')){e.preventDefault();q.focus();q.select();}
+    else if(e.key==='/'&&!/^(INPUT|TEXTAREA)$/.test((e.target&&e.target.tagName)||'')){e.preventDefault();q.focus();}});
+  upd();
+})();
+</script>
 
 </body>
 </html>
