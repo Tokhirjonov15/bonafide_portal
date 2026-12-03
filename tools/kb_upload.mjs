@@ -48,6 +48,7 @@ if (args.includes('--file')) {
   const body = tagPages(fs.readFileSync(f, 'utf8'));
   const j = await api('upload', { method: 'POST', headers: { 'content-type': 'text/plain; charset=utf-8', 'x-name': encodeURIComponent(path.basename(f)), 'x-replace': '1' }, body });
   console.log(`올림: ${path.basename(f)} (${Math.round(Buffer.byteLength(body) / 1024)}KB) → ${j.status}${j.removed ? ` · 예전 것 ${j.removed}개 지움` : ''}`);
+  await new Promise(r => setTimeout(r, 300));   // 바로 끝내면 Windows Node 가 'Assertion failed … async.c' 를 낸다 (올리기는 이미 끝남)
   process.exit(0);
 }
 if (!dir || !fs.existsSync(dir)) { console.error('텍스트 폴더를 주세요.'); process.exit(1); }

@@ -67,7 +67,7 @@ function material(s) {
 let OP = null;
 async function findOp() {
   for (const svc of ['DrugPrdtPrmsnInfoService08', 'DrugPrdtPrmsnInfoService07', 'DrugPrdtPrmsnInfoService06']) {
-    for (const op of ['getDrugPrdtPrmsnDtlInq07', 'getDrugPrdtPrmsnDtlInq06', 'getDrugPrdtPrmsnDtlInq05', 'getDrugPrdtPrmsnDtlInq04', 'getDrugPrdtPrmsnDtlInq03']) {
+    for (const op of ['getDrugPrdtPrmsnDtlInq08', 'getDrugPrdtPrmsnDtlInq07', 'getDrugPrdtPrmsnDtlInq06', 'getDrugPrdtPrmsnDtlInq05', 'getDrugPrdtPrmsnDtlInq04', 'getDrugPrdtPrmsnDtlInq03']) {
       const j = await api('mfds', `&svc=${svc}&op=${op}&name=${encodeURIComponent('타이레놀')}`).catch(e => ({ raw: String(e.message) }));
       const r = itemsOf(j.raw || '');
       if (r && r.items.length) { console.log('식약처 허가정보:', svc, op); return { svc, op }; }
@@ -95,10 +95,13 @@ async function mfds(p) {
   return null;
 }
 async function dgamt(p, m) {
-  const tries = [p.pay_code && `&code=${encodeURIComponent(p.pay_code)}`, m && m.edi && `&code=${encodeURIComponent(m.edi.split(/[,\s]/)[0])}`, `&name=${encodeURIComponent(queries(p.name)[0] || p.name)}`].filter(Boolean);
-  for (const t of tries) {
+  const q = queries(p.name)[0] || '';
+  /* 이름으로 찾기는 3글자 이상일 때만 ('세파' → 세파크로캡슐 같은 엉뚱한 짝 방지), 그리고 '이름으로 찾음' 표시 */
+  const tries = [p.pay_code && [`&code=${encodeURIComponent(p.pay_code)}`, 0], m && m.edi && [`&code=${encodeURIComponent(m.edi.split(/[,\s]/)[0])}`, 0],
+    q.replace(/[^가-힣A-Za-z]/g, '').length >= 3 && [`&name=${encodeURIComponent(q)}`, 1]].filter(Boolean);
+  for (const [t, byName] of tries) {
     const j = await api('dgamt', t).catch(() => null); await sleep(120);
-    if (j && j.ok && j.items && j.items.length) { const x = j.items.find(i => i.payType !== '삭제') || j.items[0]; return { code: x.code, name: x.name, payType: x.payType, price: x.price, route: x.route, spec: x.spec, unit: x.unit, kind: x.kind }; }
+    if (j && j.ok && j.items && j.items.length) { const x = j.items.find(i => i.payType !== '삭제') || j.items[0]; return { code: x.code, name: x.name, payType: x.payType, price: x.price, route: x.route, spec: x.spec, unit: x.unit, kind: x.kind, byName }; }
   }
   return null;
 }
@@ -150,7 +153,8 @@ for (const [cat, list] of Object.entries(byCat)) {
     } else {
       L.push(`- 식약처 의약품 허가정보에서 찾지 못함 (의료기기·화장품·키트이거나 이름이 다를 수 있음). 성분을 짐작하지 않는다.`);
     }
-    if (d) L.push(`- 심평원 약가기준정보: 코드 ${d.code} (${d.name}) · 급여 구분: ${d.payType || '-'} · 상한금액 ${d.price ? d.price.toLocaleString('ko-KR') + '원' : '-'} · 투여경로: ${d.route || '-'} · 규격: ${d.spec || ''}${d.unit || ''}${d.kind ? ' · ' + d.kind : ''}`);
+    if (d) L.push(`- 심평원 약가기준정보: 코드 ${d.code} (${d.name}) · 급여 구분: ${d.payType || '-'} · 상한금액 ${d.price ? d.price.toLocaleString('ko-KR') + '원' : '-'} · 투여경로: ${d.route || '-'} · 규격: ${d.spec || ''}${d.unit || ''}${d.kind ? ' · ' + d.kind : ''}${d.byName ? ` (재고 품목 이름 '${queries(p.name)[0]}'(으)로 찾은 것 — 이름이 다르면 다른 제품일 수 있다)` : ''}`);
+    if (d && !m) { const ing = /\(([^)_]+)\)/.exec(d.name); if (ing && /[가-힣]/.test(ing[1])) L.push(`- 성분(심평원 약가 제품명 괄호 속): ${ing[1]}`); }
     const ingName = m && (m.material ? m.material.split(',')[0].replace(/\s[\d.].*$/, '') : m.ingr.split(/[,\]]/).pop());
     L.push(`- 고시 찾기: ${ingName ? `성분명 '${ingName.trim()}'(으)로 ` : ''}'요양급여 적용기준 세부사항 약제'와 약제 청구 자료에서 찾는다.`);
   }

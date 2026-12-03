@@ -910,13 +910,14 @@ async function dongseonKbAdmin(request, env, url) {
       }
       const svc = url.searchParams.get("svc") || "DrugPrdtPrmsnInfoService08", op = url.searchParams.get("op") || "";
       if (!/^DrugPrdtPrmsnInfoService0\d$/.test(svc) || !/^getDrugPrdt\w{1,40}$/.test(op)) return json({ error: "svc/op 형식" }, 400);
-      let k = String(env.HIRA_API_KEY).trim(); if (/%[0-9A-Fa-f]{2}/.test(k)) { try { k = decodeURIComponent(k); } catch (e) { } }
+      const mk = env.MFDS_API_KEY || env.HIRA_API_KEY;   // 식약처 허가정보는 다른 data.go.kr 계정에서 승인됨 → Secrets MFDS_API_KEY (없으면 HIRA 키)
+      let k = String(mk).trim(); if (/%[0-9A-Fa-f]{2}/.test(k)) { try { k = decodeURIComponent(k); } catch (e) { } }
       const q = [`serviceKey=${encodeURIComponent(k)}`, "type=json", "pageNo=1", "numOfRows=10"];
       if (name) q.push("item_name=" + encodeURIComponent(name));
       if (code) q.push("edi_code=" + encodeURIComponent(code));
       const r = await fetch(`https://apis.data.go.kr/1471000/${svc}/${op}?` + q.join("&"), { signal: AbortSignal.timeout(30000) });
       const raw = (await r.text()).slice(0, 400000);
-      return json({ status: r.status, raw: safeMessage(raw, env.HIRA_API_KEY) });
+      return json({ status: r.status, raw: safeMessage(raw, mk), key: env.MFDS_API_KEY ? "MFDS_API_KEY" : "HIRA_API_KEY" });
     }
     return json({ error: "action=create|upload|status|reset|products|mfds|dgamt" }, 400);
   } catch (e) { return json({ error: String(e.message || e) }, 502); }
