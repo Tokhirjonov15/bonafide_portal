@@ -138,7 +138,7 @@ for (const p of todo) {
   if (m && !m.ee) m.ee = await nedrugDoc(m.seq, 'EE');
   if (m && !m.ud) m.ud = await nedrugDoc(m.seq, 'UD');
   const d = await dgamt(p, m).catch(() => null);
-  if (m === undefined && !d) continue;   // 오류 — 다음에 다시
+  if (m === undefined && (OP || !d)) continue;   // 오류(시간초과 등) — 기억하지 않고 다음에 다시 찾는다
   cache[p.name] = { m: m || null, d, at: new Date().toISOString().slice(0, 10), noMfds: !OP };
   console.log(`  ${++n}/${todo.length} ${p.name} → ${m ? m.name + (m.ee ? '' : ' (효능효과 없음)') : '식약처 없음'}${d ? ' · 약가 ' + d.payType : ''}`);
   if (n % 10 === 0) fs.writeFileSync(cacheFile, JSON.stringify(cache, null, 1));
