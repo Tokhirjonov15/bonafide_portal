@@ -2383,9 +2383,10 @@ async function handleApi(request, env, url, ident, ctx) {
     }
     for (const m of movements) {
       stmts.push(env.DB.prepare(
-        `INSERT INTO movements (id,pid,type,qty,memo,who,expiry,lot,ts) VALUES (?,?,?,?,?,?,?,?,?)`
+        `INSERT INTO movements (id,pid,type,qty,memo,who,expiry,lot,ts,floor) VALUES (?,?,?,?,?,?,?,?,?,?)`
       ).bind(s(m.id) || uid(), s(m.pid), m.type === "out" ? "out" : "in",
-             n(m.qty), s(m.memo), s(m.who), normDate(m.expiry), s(m.lot), n(m.ts) || Date.now()));
+             n(m.qty), s(m.memo), s(m.who), normDate(m.expiry), s(m.lot), n(m.ts) || Date.now(),
+             s(m.floor)));   // 층 기록을 버리면 복원 뒤 모든 재고가 품목 위치 층으로 합쳐진다
     }
     for (let i = 0; i < stmts.length; i += 40) await env.DB.batch(stmts.slice(i, i + 40));
     return json({ ok: true, products: products.length, movements: movements.length });
