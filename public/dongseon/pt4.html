@@ -398,6 +398,7 @@ const CODE_LIST=["급여도수","CRYO10","ES9","ES10","ES14","ES15","ES19","ES20
   "EES35","EES40","EES45","EES50","CRYO15","CRYO20","CRYO25","CRYO30","CM9","CM10","CM14","CM15","CM19","CM20","CM24","CM25","CM29","CM30","CM35","CM40","CM45","CM50",
   "CME9","CME10","CME14","CME15","CME19","CME20","CME24","CME25","CME29","CME30","CME35","CME40","CME45","CME50","CE9","CE10","CE14","CE15","CE19","CE20","CE24","CE25","CE29","CE30","CE35","CE40","CE45","CE50"];
 const normalizeCode=c=>String(c||'').replace(/\s+/g,'').toUpperCase();
+const isGdCode=c=>/급여도수|급도/.test(normalizeCode(c));   // 급여도수 예약 (내원률에서 뺌, 2026-12-04)
 /* Manual Tx 건수 표에 늘 보일 이름 (stats.config.json manualTherapists, 시트 순서).
    2026-11-07 요청: 동선관리 직원 목록(staffRoster)의 '물리치료사' 순서를 따라간다 — 신규 입사자는 목록에 넣으면 생기고, 퇴사자는 빼면 사라진다(그달 쓴 이름은 아래에 그대로).
    목록을 못 읽으면 아래 기본 순서 */
@@ -519,7 +520,7 @@ function dayRatios(ids,bookings,blocks,endMin){
     let usable=0,visit=0;
     for(const b of blocks.filter(x=>x.therapistId===id)){if(b.kind==='off'||shared.has(key(b)))mark(b.startMin,b.endMin,'off');else{mark(b.startMin,b.endMin,'used');usable++;}}
     /* 2026-12-04 요청: 내원률은 비급여만 — 급여도수 예약은 그 시간을 비근무처럼 뺀다(칸에도 내원에도 안 셈) */
-    for(const b of bookings.filter(x=>x.therapistId===id)){if(normalizeCode(b.code).includes('급여도수')){mark(b.startMin,b.startMin+b.durationMin,'off');continue;}mark(b.startMin,b.startMin+b.durationMin,'used');usable++;if(b.visited)visit++;}
+    for(const b of bookings.filter(x=>x.therapistId===id)){if(isGdCode(b.code)){mark(b.startMin,b.startMin+b.durationMin,'off');continue;}mark(b.startMin,b.startMin+b.durationMin,'used');usable++;if(b.visited)visit++;}
     for(let i=0;i<slots;i+=2)if(occ[i]==='free')usable++;
     out.set(id,usable===0?null:{usable,visit,ratio:visit/usable});}
   return out;}

@@ -901,6 +901,8 @@ function renderStatsPage(){const {year,month,ym}=pickYm(R.q);const docs=monthDoc
   let h=`<div class="daybar"><h1>내원률 통계</h1><div class="days" style="margin:0">${monthPills('stats',ym)}</div></div>`;
   if(!docs)return h+LOADING;const mx=monthMatrix(docs);
   if(!mx.days.length)return h+`<p class="note">이 달에는 데이터가 없습니다.</p>`;
+  {/* 2026-12-04: 급여도수를 정말 뺐는지 눈으로 확인 — 이 달 급여도수 예약 수(치료사별) */const by=new Map();let n=0;docs.forEach(d=>(d.bookings||[]).forEach(b=>{if(!isGdCode(b.code))return;n++;const t=thOfDay(d.th,d.bookings).find(x=>x.id===b.therapistId);const k=t?t.name:'?';by.set(k,(by.get(k)||0)+1);}));
+    h+=`<p class="note" style="font-weight:700;color:${n?'#166534':'#92400e'}">${n?`이 달 급여도수 예약 ${n}건을 내원률에서 뺐습니다 — ${[...by].map(([k,v])=>esc(k)+' '+v).join(' · ')}`:'이 달에는 치료 코드가 급여도수인 예약이 없습니다 (뺀 것 없음)'}</p>`;}
   h+=`<div class="scroll"><table class="plain"><thead><tr><th>날짜</th>${mx.therapists.map(t=>`<th>${esc(t.name)}</th>`).join('')}<th>평균</th></tr></thead><tbody>
     ${mx.days.map(d=>`<tr><td><a href="${href('schedule',{date:d.date})}">${d.day}일</a></td>${d.cells.map(c=>`<td class="${c==null?'muted':''}" title="${c?`방문 ${c.visit} / 근무 칸 ${c.usable}`:'근무 없음'}">${pct(c&&c.ratio,1)}</td>`).join('')}<td><strong>${pct(d.average,1)}</strong></td></tr>`).join('')}
     </tbody><tfoot><tr><td>월 평균</td>${mx.monthly.map(v=>`<td><strong>${pct(v,1)}</strong></td>`).join('')}<td title="이 달 하루 평균(오른쪽 칸)들의 평균 — 0%보다 큰 날만">${(()=>{const v=mx.days.map(d=>d.average).filter(x=>x!=null&&x>0);return `<strong>${pct(v.length?v.reduce((a,b)=>a+b,0)/v.length:null,1)}</strong>`;})()}</td></tr></tfoot></table></div>
