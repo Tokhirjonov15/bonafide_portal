@@ -8856,7 +8856,8 @@ const WB_LIST_SEC=50, WB_BAN_SEC=10;
 /* 원장님 사진·전공 (2026-10-26 받은 사진). 사진을 바꾸면 img/doc/ 파일만 바꾼다. 새 원장님은 여기에 한 줄 — 없으면 이름 첫 글자 + '정형외과 전문의' */
 const DOC_PHOTO={'김현우':{f:'kimhw.jpg',pos:'64% 30%',spec:'정형외과 전문의'},'정상민':{f:'jungsm.jpg',pos:'74% 25%',spec:'마취통증의학과 전문의'},
   '백민철':{f:'baekmc.jpg',pos:'78% 22%',spec:'재활의학과 전문의'},'박초롱':{f:'parkcr.jpg',pos:'72% 25%',spec:'마취통증의학과 전문의'},
-  '김면':{f:'km.jpg',pos:'54% 22%',spec:'신경과 전문의'}};
+  '김면':{f:'km.jpg',pos:'54% 22%',spec:'신경과 전문의'},
+  '김창근':{spec:'의사'}};   // 2026-12-04 요청: 정형외과 전문의 → 의사 (사진 없음 — 이름 첫 글자)
 let WB_DOCS=null,WB_DOCS_AT=0,WB_PHASE='list',WB_AT=0;
 /* 검사실 보기에 환자가 한 명도 없는지(renderWaitScreen 이 정함). 없으면 배너를 계속 띄우고(WB_HOLD), 환자가 생기면 목록 50초 ↔ 배너 10초로 돌아간다 (2026-11-28 요청) */
 let WB_EMPTY=false,WB_HOLD=false,WB_HOLD_KEY='';
@@ -8873,7 +8874,7 @@ async function wbLoadDocs(){const today=localYMD(new Date());
   return WB_DOCS.list;}
 function wbHtml(L){
   const docs=L.slice(0,4).map(n=>{const ph=DOC_PHOTO[n];
-    const pic=ph?`<img src="img/doc/${ph.f}" alt="" style="object-position:${ph.pos||'50% 30%'}" onerror="this.outerHTML='<div class=&quot;wb-ph&quot;><span>${esc(String(n).slice(0,1))}</span></div>'">`
+    const pic=ph&&ph.f?`<img src="img/doc/${ph.f}" alt="" style="object-position:${ph.pos||'50% 30%'}" onerror="this.outerHTML='<div class=&quot;wb-ph&quot;><span>${esc(String(n).slice(0,1))}</span></div>'">`
       :`<div class="wb-ph"><span>${esc(String(n).slice(0,1))}</span></div>`;
     return `<div class="wb-doc">${pic}<div class="wb-cap"><span>${esc((ph&&ph.spec)||'정형외과 전문의')}</span><b>${esc(n)} 원장님</b></div></div>`;}).join('');
   return `<div class="wb-head"><div class="wb-title">주사전담 치료팀</div><div class="wb-sub">척추관절에서 근육신경까지</div></div>
