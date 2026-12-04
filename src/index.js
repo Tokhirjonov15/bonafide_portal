@@ -747,6 +747,35 @@ function kbPagesOf(text) {   // 찾은 조각의 [p.N] 표시 → 쪽 번호들
   return out.slice(0, 6);
 }
 function kbDocName(fn) { return String(fn || "").replace(/\.txt$/i, "").replace(/^\d+_/, "").replace(/_/g, " "); }
+/* 고시 체크 요청 만들기 · 보내기 · 답 정리 — 직원 질문(ask)과 관리자 속도 시험(admin ask)이 같이 쓴다.
+   effort 를 주면 Secrets OPENAI_KB_EFFORT 대신 그 값으로 (시험용) */
+function kbRequest(env, vs, input, effort) {
+  const model = env.OPENAI_KB_MODEL || "gpt-4.1";
+  const thinks = /^(o\d|gpt-5)/.test(model);   // 생각하는 모델(gpt-5·o 계열): 여러 번 찾아보고 따져 본 뒤 답한다 — 생각에도 출력 토큰을 써서 한도를 크게
+  const req = { model, instructions: KB_SYS, input,
+    tools: [{ type: "file_search", vector_store_ids: [vs], max_num_results: 20 }], include: ["file_search_call.results"], max_output_tokens: thinks ? 12000 : 1500 };
+  if (thinks) req.reasoning = { effort: effort || env.OPENAI_KB_EFFORT || "medium" };
+  return req;
+}
+function kbCall(env, body) {
+  return fetch("https://api.openai.com/v1/responses", { method: "POST",
+    headers: { authorization: "Bearer " + env.OPENAI_API_KEY, "content-type": "application/json" }, body: JSON.stringify(body) });
+}
+function kbParse(j) {
+  let a = ""; const cited = new Set(); const found = [];
+  for (const o of j.output || []) {
+    if (o.type === "file_search_call") for (const x of o.results || []) found.push(x);
+    if (o.type === "message") for (const c of o.content || []) if (c.type === "output_text") {
+      a += c.text || ""; for (const an of c.annotations || []) if (an.file_id) cited.add(an.file_id);
+    }
+  }
+  /* 근거: 답에 인용된 파일의 찾은 조각(없으면 찾은 조각 위 4개) — 문서 이름 · 쪽 · 짧은 원문 */
+  const pick = found.filter(x => !cited.size || cited.has(x.file_id)).slice(0, 6);
+  const src = (pick.length ? pick : found.slice(0, 4)).map(x => ({ doc: kbDocName(x.filename), pages: kbPagesOf(x.text), text: String(x.text || "").replace(/\[p\.\d+\]\s*/g, "").slice(0, 600) }));
+  a = a.replace(/【[^】]*】/g, "").replace(/[^]*/g, "").replace(/filecite\S*/g, "").trim() || "답을 만들지 못했습니다. 다시 물어봐 주세요.";
+  if (/^(이 질문은 의료·보험 업무에 관한 질문이 아니어서|올려 둔 자료에 없는 내용이라) 답할 수 없습니다/.test(a)) src.length = 0;   // 답하지 않은 질문엔 근거 칩을 달지 않는다
+  return { a, src };
+}
 async function dongseonKb(request, env, url, email) {
   await ensureSchema(env);
   const path = url.pathname.replace(/^\/api\/dongseon\/kb\/?/, "");
@@ -779,27 +808,11 @@ async function dongseonKb(request, env, url, email) {
       if (h && h.q && h.a) { input.push({ role: "user", content: String(h.q).slice(0, 1000) }); input.push({ role: "assistant", content: String(h.a).slice(0, 2000) }); }
     }
     input.push({ role: "user", content: q });
-    const model = env.OPENAI_KB_MODEL || "gpt-4.1";
-    const thinks = /^(o\d|gpt-5)/.test(model);   // 생각하는 모델(gpt-5·o 계열): 여러 번 찾아보고 따져 본 뒤 답한다 — 생각에도 출력 토큰을 써서 한도를 크게
-    const req = { model, instructions: KB_SYS, input,
-      tools: [{ type: "file_search", vector_store_ids: [vs], max_num_results: 20 }], include: ["file_search_call.results"], max_output_tokens: thinks ? 12000 : 1500 };
-    if (thinks) req.reasoning = { effort: env.OPENAI_KB_EFFORT || "medium" };
-    const oa = body => fetch("https://api.openai.com/v1/responses", { method: "POST",
-      headers: { authorization: "Bearer " + env.OPENAI_API_KEY, "content-type": "application/json" }, body: JSON.stringify(body) });
+    const req = kbRequest(env, vs, input);
+    const oa = body => kbCall(env, body);
     /* 답 정리 · 저장: 찾은 조각 → 근거(문서·쪽), 답하지 않은 질문엔 근거 없음 */
     const finish = async j => {
-      let a = ""; const cited = new Set(); const found = [];
-      for (const o of j.output || []) {
-        if (o.type === "file_search_call") for (const x of o.results || []) found.push(x);
-        if (o.type === "message") for (const c of o.content || []) if (c.type === "output_text") {
-          a += c.text || ""; for (const an of c.annotations || []) if (an.file_id) cited.add(an.file_id);
-        }
-      }
-      /* 근거: 답에 인용된 파일의 찾은 조각(없으면 찾은 조각 위 4개) — 문서 이름 · 쪽 · 짧은 원문 */
-      const pick = found.filter(x => !cited.size || cited.has(x.file_id)).slice(0, 6);
-      const src = (pick.length ? pick : found.slice(0, 4)).map(x => ({ doc: kbDocName(x.filename), pages: kbPagesOf(x.text), text: String(x.text || "").replace(/\[p\.\d+\]\s*/g, "").slice(0, 600) }));
-      a = a.replace(/【[^】]*】/g, "").replace(/\ue200[^\ue201]*\ue201/g, "").replace(/filecite\S*/g, "").trim() || "답을 만들지 못했습니다. 다시 물어봐 주세요.";
-      if (/^(이 질문은 의료·보험 업무에 관한 질문이 아니어서|올려 둔 자료에 없는 내용이라) 답할 수 없습니다/.test(a)) src.length = 0;   // 답하지 않은 질문엔 근거 칩을 달지 않는다
+      const { a, src } = kbParse(j);
       const id = "k" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), at = new Date().toISOString();
       await env.DB.prepare(`INSERT INTO kb_chat (id, email, q, a, src, at) VALUES (?,?,?,?,?,?)`).bind(id, email, q, a, JSON.stringify(src), at).run();
       return { id, q, a, src, at };
@@ -894,6 +907,24 @@ async function dongseonKbAdmin(request, env, url) {
       const j = await oa(`vector_stores/${vs}/files?limit=100`);
       const st = await oa(`vector_stores/${vs}`);
       return json({ vs, counts: st.file_counts, usage_bytes: st.usage_bytes, files: (j.data || []).map(x => ({ id: x.id, status: x.status, err: x.last_error && x.last_error.message })) });
+    }
+    /* 속도 시험 (2026-12-04, tools/kb_speedtest.mjs): POST {q, effort} — 직원 질문과 같은 요청을 effort 만 바꿔 보내고 걸린 시간을 잰다. kb_chat 에 저장하지 않음 */
+    if (action === "ask" && request.method === "POST") {
+      const b = await request.json().catch(() => ({}));
+      const q = String(b.q || "").trim().slice(0, 2000);
+      if (!q) return json({ error: "q 없음" }, 400);
+      const effort = /^(minimal|low|medium|high)$/.test(b.effort || "") ? b.effort : "";
+      const req = kbRequest(env, vs, [{ role: "user", content: q }], effort);
+      const t0 = Date.now();
+      const r = await kbCall(env, req);
+      const j = await r.json().catch(() => ({}));
+      const ms = Date.now() - t0;
+      if (!r.ok) return json({ error: "OpenAI 오류: " + ((j.error && j.error.message) || r.status), ms }, 502);
+      const { a, src } = kbParse(j);
+      const u = j.usage || {};
+      return json({ model: req.model, effort: req.reasoning ? req.reasoning.effort : "", ms, a, src: src.map(s => ({ doc: s.doc, pages: s.pages })),
+        searches: (j.output || []).filter(o => o.type === "file_search_call").map(o => (o.queries || []).join(" / ")),
+        tokens: { in: u.input_tokens || 0, out: u.output_tokens || 0, think: (u.output_tokens_details && u.output_tokens_details.reasoning_tokens) || 0 } });
     }
     /* 2026-12-03 — 재고 품목을 고시 체크가 알게 (tools/kb_inventory.mjs). 무거운 처리는 PC 스크립트가 하고, 여기선 목록·공공데이터 조회만 대신한다(인증키는 서버에만) */
     if (action === "products") {
