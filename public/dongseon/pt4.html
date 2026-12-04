@@ -495,7 +495,11 @@ const activeTh=()=>META.therapists.filter(t=>t.active!==false).slice().sort((a,b
 /* 하루 문서의 치료사 순서 → 치료사 정보 (전체 삭제한 치료사는 빠짐 — visit-stats 의 removeTherapist 와 같은 결과) */
 /* 숨긴(퇴사) 치료사는 빼되, 그 날 그 사람 예약이 있으면 그 날만 보인다 (2026-10-08: 예전 시트의 퇴사자 환자도 가져와 보이게) */
 function thOfDay(ids,bookings){const has=new Set((bookings||[]).map(b=>b.therapistId));
-  return (ids||[]).map(thById).filter(t=>t&&(t.active!==false||has.has(t.id))).map(t=>({id:t.id,name:t.name,color:t.color||'',single:!!t.single,inStats:t.inStats!==false}));}
+  return (ids||[]).map(thById).filter(t=>t&&(t.active!==false||has.has(t.id))).map(t=>({id:t.id,name:t.name,color:t.color||'',single:!!t.single,inStats:t.inStats!==false,visitFrom:visitFromOf(t)}));}
+/* 내원률에 셀지 (2026-12-04 요청: 비급여 치료를 안 하는 치료사는 내원률 통계에서 빼고, Kai 는 11/15 부터). 치료 통계에는 그대로.
+   t.visitFrom: '' = 늘 셈 · 'never' = 안 셈 · 'YYYY-MM-DD' = 그 날부터. 명단 화면에서 바꾸기 전까지는 아래 기본값 */
+const VISIT_DEFAULT={kai:'2026-11-15',olly:'never',lena:'never',sera:'never'};
+function visitFromOf(t){if(t&&t.visitFrom!=null)return String(t.visitFrom);return VISIT_DEFAULT[String((t&&t.name)||'').trim().toLowerCase()]||'';}
 
 /* 통계 표의 치료사 칸 (2026-12-01 요청: 모든 직원이 나오게 + 순서를 직원이 정하게) — 명단(숨기지 않은, 한 칸 아닌 치료사)을 정한 순서(sortOrder)로 모두, 그 뒤에 명단엔 없지만 그 달 기록이 있는 사람(퇴사자 등) */
 /* 2026-12-02: '한 칸' 치료사도 넣는다(새 직원 Olly·Sera 가 한 칸이라 통계에 없었다) — 빼는 것은 '통계 제외'(inStats:false)만 */

@@ -887,10 +887,11 @@ function pickYm(q){const months=listMonths();const now=new Date();let year=now.g
   else if(months.length&&!months.some(x=>x.year===year&&x.month===month))({year,month}=months[months.length-1]);
   return {year,month,ym:`${year}-${pad2(month)}`,months};}
 function monthMatrix(docs){
-  const ths=[];docs.forEach(d=>thOfDay(d.th,d.bookings).forEach(t=>{if(t.inStats&&!ths.some(x=>x.id===t.id))ths.push({id:t.id,name:t.name});}));
+  const vOk=(t,date)=>t.visitFrom!=='never'&&!(t.visitFrom&&date<t.visitFrom);   // 내원률에 셀 치료사·날짜 (2026-12-04)
+  const ths=[];docs.forEach(d=>thOfDay(d.th,d.bookings).forEach(t=>{if(t.inStats&&vOk(t,d.date)&&!ths.some(x=>x.id===t.id))ths.push({id:t.id,name:t.name,visitFrom:t.visitFrom});}));
   {const o=new Map(activeTh().map((t,i)=>[t.id,i])),rk=x=>o.has(x.id)?o.get(x.id):1e6;ths.sort((a,b)=>rk(a)-rk(b));}   // 치료 통계와 같은 순서 (2026-12-01)
   const days=docs.filter(d=>d.th.length).map(d=>{const present=thOfDay(d.th,d.bookings).map(t=>t.id);const r=dayRatios(present,d.bookings,d.blocks,dayEndMin(d.date));
-    const cells=ths.map(t=>present.includes(t.id)?r.get(t.id)||null:null);const pos=cells.filter(c=>c&&c.ratio>0).map(c=>c.ratio);
+    const cells=ths.map(t=>present.includes(t.id)&&vOk(t,d.date)?r.get(t.id)||null:null);const pos=cells.filter(c=>c&&c.ratio>0).map(c=>c.ratio);
     return {date:d.date,day:Number(d.date.slice(8)),cells,average:pos.length?pos.reduce((a,b)=>a+b,0)/pos.length:null};});
   const monthly=ths.map((_,i)=>{const v=days.map(d=>d.cells[i]).filter(c=>c&&c.ratio>0).map(c=>c.ratio);return v.length?v.reduce((a,b)=>a+b,0)/v.length:null;});
   return {therapists:ths,days,monthly};}
@@ -977,8 +978,10 @@ window.treatCopy=function(i){const s=treatCopyText(i);if(!s)return;const name=TR
 let ROSTER_OPEN=false;
 function rosterHtml(){const L=activeTh();
   return `<p class="who small" style="margin:6px 0">이 순서대로 통계 표에 나옵니다. [통계]를 끄면 통계에서 빠집니다(스케줄에는 그대로). 누구나 바꿀 수 있고, 바꾸면 모든 PC에 바로 적용됩니다. 삭제해도 지난 예약·통계 기록은 남습니다(같은 이름으로 다시 추가하면 되살아납니다).</p>
-    <ol class="th-list" style="max-width:440px">${L.map((t,i)=>`<li><span>${esc(t.name)}</span><label class="check small" title="끄면 치료 통계·내원률 통계·그래프에서 빠집니다(스케줄에는 그대로)"><input type="checkbox" ${t.inStats!==false?'checked':''} onchange="rosterStat(${t.id},this.checked)"> 통계</label><button type="button" class="ghost" ${i===0?'disabled':''} onclick="rosterMove(${t.id},-1)">↑</button><button type="button" class="ghost" ${i===L.length-1?'disabled':''} onclick="rosterMove(${t.id},1)">↓</button><button type="button" class="ghost danger" onclick="rosterDel(${t.id})">삭제</button></li>`).join('')}</ol>
+    <ol class="th-list" style="max-width:440px">${L.map((t,i)=>`<li><span>${esc(t.name)}</span><label class="check small" title="끄면 치료 통계·내원률 통계·그래프에서 빠집니다(스케줄에는 그대로)"><input type="checkbox" ${t.inStats!==false?'checked':''} onchange="rosterStat(${t.id},this.checked)"> 통계</label>${(()=>{const v=visitFromOf(t);return `<select class="small" title="내원률 통계에 셀지 — 비급여 치료를 안 하면 '안 셈', 도중에 시작했으면 '날짜부터' (치료 통계는 그대로)" onchange="rosterVisit(${t.id},this)" style="font-size:12px;padding:1px 2px"><option value="" ${!v?'selected':''}>내원률 셈</option><option value="never" ${v==='never'?'selected':''}>내원률 안 셈</option>${/^\d{4}-/.test(v)?`<option value="${A(v)}" selected>${Number(v.slice(5,7))}/${Number(v.slice(8))}부터</option>`:''}<option value="pick">날짜부터…</option></select>`;})()}<button type="button" class="ghost" ${i===0?'disabled':''} onclick="rosterMove(${t.id},-1)">↑</button><button type="button" class="ghost" ${i===L.length-1?'disabled':''} onclick="rosterMove(${t.id},1)">↓</button><button type="button" class="ghost danger" onclick="rosterDel(${t.id})">삭제</button></li>`).join('')}</ol>
     <div class="row" style="max-width:440px"><input id="rosterNew" placeholder="새 치료사 이름" onkeydown="if(event.key==='Enter')rosterAdd()"><button type="button" class="ghost" onclick="rosterAdd()">추가</button></div>`;}
+window.rosterVisit=async(id,el)=>{let v=el.value;if(v==='pick'){const d=prompt('내원률을 이 날부터 셉니다 (예: 2026-11-15)',todayYmd());if(!d||!/^\d{4}-\d{2}-\d{2}$/.test(d.trim())){safeRender();return;}v=d.trim();}
+  const r=await setThFlag(id,'visitFrom',v);if(!r.ok)toast(r.message||'저장하지 못했습니다');safeRender();};
 window.rosterStat=async(id,on)=>{const r=await setThFlag(id,'inStats',!!on);if(!r.ok)toast(r.message||'저장하지 못했습니다');else safeRender();};
 window.rosterMove=async(id,dir)=>{const ids=activeTh().map(t=>t.id);const i=ids.indexOf(id),j=i+dir;if(i<0||j<0||j>=ids.length)return;[ids[i],ids[j]]=[ids[j],ids[i]];
   const r=await setThOrder(ids);if(!r.ok)toast(r.message||'저장하지 못했습니다');else safeRender();};
