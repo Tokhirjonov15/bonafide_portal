@@ -908,7 +908,8 @@ function renderStatsPage(){const {year,month,ym}=pickYm(R.q);const docs=monthDoc
     ${mx.days.map(d=>`<tr><td><a href="${href('schedule',{date:d.date})}">${d.day}일</a></td>${d.cells.map(c=>`<td class="${c==null?'muted':''}" title="${c?`방문 ${c.visit} / 근무 칸 ${c.usable}`:'근무 없음'}">${pct(c&&c.ratio,1)}</td>`).join('')}<td><strong>${pct(d.average,1)}</strong></td></tr>`).join('')}
     </tbody><tfoot><tr><td>월 평균</td>${mx.monthly.map(v=>`<td><strong>${pct(v,1)}</strong></td>`).join('')}<td title="이 달 하루 평균(오른쪽 칸)들의 평균 — 0%보다 큰 날만">${(()=>{const v=mx.days.map(d=>d.average).filter(x=>x!=null&&x>0);return `<strong>${pct(v.length?v.reduce((a,b)=>a+b,0)/v.length:null,1)}</strong>`;})()}</td></tr></tfoot></table></div>
     <p class="note">어떤 치료를 몇 번 했는지는 <a href="${href('treat',{ym:`${year}-${month}`})}">치료 통계</a> 에서 월 합계와 일자별로 볼 수 있습니다.</p>
-    <p class="note">내원률 = 내원 예약 수 ÷ 근무 칸 수. 비근무(회색)는 제외, 예약·메모는 칸 1개, 빈 시간은 30분마다 칸 1개로 셉니다 (시트 수식과 같은 규칙). 평균은 0%보다 큰 값만으로 계산합니다. 급여도수 예약은 비급여가 아니라서 내원률에서 뺍니다(그 시간은 비근무처럼).</p>`;
+    <p class="note">내원률 = 내원 예약 수 ÷ 근무 칸 수. 비근무(회색)는 제외, 예약·메모는 칸 1개, 빈 시간은 30분마다 칸 1개로 셉니다 (시트 수식과 같은 규칙). 평균은 0%보다 큰 값만으로 계산합니다. 급여도수 예약은 비급여가 아니라서 내원률에서 뺍니다(그 시간은 비근무처럼)</p>
+    <p class="note">비급여 치료를 안 하는 치료사 빼기·도중에 시작한 날짜는 <a href="${href('treat',{ym:`${year}-${month}`})}">치료 통계</a> 화면 아래 <b>[치료사 순서 · 추가 · 삭제]</b> 를 열어 이름 옆 <b>내원률 셈 / 안 셈 / 날짜부터</b> 에서 바꿉니다.</p>`;
   return h;}
 
 /* ═════════ 치료 통계 (시트 '통계' 탭 형식) ═════════ */
