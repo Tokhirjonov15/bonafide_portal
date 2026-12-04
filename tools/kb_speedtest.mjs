@@ -4,6 +4,7 @@
 //
 //    node tools/kb_speedtest.mjs                     (medium · low 비교)
 //    node tools/kb_speedtest.mjs --efforts low,minimal
+//    node tools/kb_speedtest.mjs --efforts low --only 5,7,10   (고친 뒤 그 질문만 다시)
 //
 //  키: $env:KB_ADMIN_KEY, 없으면 문서\kb_admin_key.txt
 //  결과: 화면 표 + tools 밖의 kb_speedtest_<시각>.json (답 전문 — 둘을 나란히 읽고 맞는지 확인)
@@ -36,6 +37,8 @@ const QUESTIONS = [
   '오늘 점심 뭐 먹을까?',
 ];
 
+/* --only 5,7,10 — 그 번호의 질문만 (고친 뒤 다시 확인할 때) */
+const ONLY = args.includes('--only') ? new Set(args[args.indexOf('--only') + 1].split(',').map(Number)) : null;
 const ask = async (q, effort) => {
   const t0 = Date.now();
   try {
@@ -49,6 +52,7 @@ const sec = ms => (ms / 1000).toFixed(1) + 's';
 const res = [];
 for (let i = 0; i < QUESTIONS.length; i++) {
   const q = QUESTIONS[i];
+  if (ONLY && !ONLY.has(i + 1)) continue;
   /* 순서를 번갈아 — 먼저 묻는 쪽이 늘 불리/유리하지 않게 */
   const order = i % 2 ? [...EFFORTS].reverse() : EFFORTS;
   const row = { q, runs: {} };
