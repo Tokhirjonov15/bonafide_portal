@@ -17283,7 +17283,11 @@ boot();
       ${L.map((x,i)=>`<div class="kb-snip" id="kbs_${esc(it.id)}_${i}"><b>${esc(x.doc)}${x.pages&&x.pages.length?' p.'+x.pages.join('·'):''}</b>\n${esc(x.text||'')}</div>`).join('')}`;}
   /* 답이 오는 중: 글자 전엔 점 세 개, 글자가 오면 지금까지 보인 만큼 + 깜박이는 커서 */
   function pendHtml(){const P=K.pend;if(!P)return '';if(P.err)return esc(P.err);
-    if(!P.shown)return '<span class="kb-wait">자료에서 찾는 중 <i></i><i></i><i></i></span>';
+    /* 글자가 오기 전 (2026-12-04): 서버가 보내는 단계 — 찾는 중(몇 번째) → 찾은 자료를 읽고 정리하는 중 · 찾아본 말 · 지난 시간 */
+    if(!P.shown){const sec=Math.floor((Date.now()-(P.t0||Date.now()))/1000);
+      const lb=P.stage==='read'?'찾은 자료를 읽고 답을 정리하는 중':('자료에서 찾는 중'+(P.n>1?` (${P.n}번째)`:''));
+      return `<span class="kb-wait">${lb} <i></i><i></i><i></i> <span style="font-size:11px">${sec}초</span></span>`+
+        (P.qs&&P.qs.length?`<div class="kb-wait" style="font-size:11px;margin-top:4px">찾아본 말: ${P.qs.slice(-4).map(esc).join(' · ')}</div>`:'');}
     return fmt(P.full.slice(0,P.shown).replace(/【[^】]*】?/g,'').replace(/\ue200[^\ue201]*\ue201?/g,'').replace(/filecite\S*/g,''))+'<span class="kb-cur"></span>';}
   function paintPend(){const e=document.getElementById('kbPendA'),el=document.getElementById('kbList');if(!e)return;
     const atEnd=el&&el.scrollHeight-el.scrollTop-el.clientHeight<60;e.innerHTML=pendHtml();if(atEnd)el.scrollTop=el.scrollHeight;}
@@ -17303,7 +17307,8 @@ boot();
   window.kbAsk=async()=>{const ta=document.getElementById('kbQ');const q=(ta.value||'').trim();if(!q||K.busy)return;
     K.busy=true;K.pend={q};ta.value='';document.getElementById('kbSend').disabled=true;render();
     /* 서버가 한 줄씩 보내는 글자 조각을 받아, 화면엔 조금씩 늘려 타자 치듯 보인다 (2026-10-27) */
-    const P=K.pend;P.full='';P.shown=0;let item=null,fin=false,raf=0;
+    const P=K.pend;P.full='';P.shown=0;P.t0=Date.now();P.n=0;P.stage='';P.qs=[];let item=null,fin=false,raf=0;
+    const clock=setInterval(()=>{if(K.pend!==P||P.shown)clearInterval(clock);else paintPend();},1000);   // 초 세기
     const tick=()=>{raf=0;if(K.pend!==P)return;const left=P.full.length-P.shown;
       if(left>0){P.shown+=Math.max(1,Math.ceil(left/(fin?4:12)));paintPend();}
       if(P.shown<P.full.length||!fin)raf=requestAnimationFrame(tick);};
@@ -17316,6 +17321,7 @@ boot();
         while((k=buf.indexOf(String.fromCharCode(10)))>=0){const line=buf.slice(0,k);buf=buf.slice(k+1);if(!line.trim())continue;
           const m=JSON.parse(line);
           if(m.t==='d'){P.full+=m.v;if(!raf)raf=requestAnimationFrame(tick);}
+          else if(m.t==='s'){if(m.v==='search'){P.n++;P.stage='search';}else{P.stage='read';(m.q||[]).forEach(x=>{if(!P.qs.includes(x))P.qs.push(x);});}if(!P.shown)paintPend();}
           else if(m.t==='end')item=m.item;
           else if(m.t==='err')throw new Error(m.e);}}
       if(!item)throw new Error('답이 중간에 끊겼습니다');
@@ -17323,7 +17329,7 @@ boot();
       await new Promise(res=>{const w=()=>{if(K.pend!==P||P.shown>=P.full.length)res();else setTimeout(w,30);};w();});
       if(K.pend===P){K.items.push(item);K.pend=null;}}
     catch(e){if(raf)cancelAnimationFrame(raf);if(K.pend===P)K.pend={q,err:'답을 받지 못했습니다: '+(e.message||e)};ta.value=q;}
-    K.busy=false;document.getElementById('kbSend').disabled=false;render();};
+    clearInterval(clock);K.busy=false;document.getElementById('kbSend').disabled=false;render();};
   window.kbDel=async id=>{if(!confirm('이 질문과 답을 지울까요?'))return;
     try{await api('del',{id});K.items=K.items.filter(x=>x.id!==id);render();}catch(e){alert('지우지 못했습니다: '+(e.message||e));}};
   window.kbDelAll=async()=>{if(!K.items.length)return;if(!confirm('내 고시 체크 기록 '+K.items.length+'개를 모두 지울까요?'))return;

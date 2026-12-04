@@ -871,6 +871,9 @@ async function dongseonKb(request, env, url, email) {
             if (!line.startsWith("data:")) continue;
             let ev; try { ev = JSON.parse(line.slice(5)); } catch (e) { continue; }
             if (ev.type === "response.output_text.delta" && ev.delta) await send({ t: "d", v: ev.delta });
+            /* 진행 단계 (2026-12-04): 글자가 오기 전 20초쯤을 '찾는 중 → 읽고 정리하는 중'으로 보여 준다. 찾아본 말도 함께 */
+            else if (ev.type === "response.file_search_call.searching") await send({ t: "s", v: "search" });
+            else if (ev.type === "response.output_item.done" && ev.item && ev.item.type === "file_search_call") await send({ t: "s", v: "read", q: (ev.item.queries || []).slice(0, 4).map(x => String(x).slice(0, 60)) });
             else if (ev.type === "response.completed") done = ev.response;
             else if (ev.type === "response.failed" || ev.type === "error") throw new Error((ev.response && ev.response.error && ev.response.error.message) || ev.message || "OpenAI 오류");
           }
