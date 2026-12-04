@@ -778,11 +778,15 @@ async function kbAliasHint(env, q) {
   }
   return out.length ? `\n\n(참고 — 우리 병원 재고 품목의 성분: ${out.join(" / ")}. 약제 고시는 성분명(영문 포함)으로 적혀 있으니 이 성분명으로도 찾을 것)` : "";
 }
-function kbRequest(env, vs, input, effort) {
+function kbRequest(env, vs, input, effort, opt = {}) {
   const model = env.OPENAI_KB_MODEL || "gpt-4.1";
   const thinks = /^(o\d|gpt-5)/.test(model);   // 생각하는 모델(gpt-5·o 계열): 여러 번 찾아보고 따져 본 뒤 답한다 — 생각에도 출력 토큰을 써서 한도를 크게
+  /* 찾은 조각 수·점수 하한 (2026-12-04 시험): opt 로 주면 그 값, 아니면 Secrets OPENAI_KB_RESULTS · OPENAI_KB_THRESHOLD, 없으면 20 · 없음 */
+  const tool = { type: "file_search", vector_store_ids: [vs], max_num_results: Math.min(50, Math.max(1, +(opt.results || env.OPENAI_KB_RESULTS) || 20)) };
+  const th = +(opt.threshold != null ? opt.threshold : env.OPENAI_KB_THRESHOLD);
+  if (th > 0 && th < 1) tool.ranking_options = { score_threshold: th };
   const req = { model, instructions: KB_SYS, input,
-    tools: [{ type: "file_search", vector_store_ids: [vs], max_num_results: 20 }], include: ["file_search_call.results"], max_output_tokens: thinks ? 12000 : 1500 };
+    tools: [tool], include: ["file_search_call.results"], max_output_tokens: thinks ? 12000 : 1500 };
   if (thinks) req.reasoning = { effort: effort || env.OPENAI_KB_EFFORT || "medium" };
   return req;
 }
@@ -947,7 +951,7 @@ async function dongseonKbAdmin(request, env, url) {
       if (!q) return json({ error: "q 없음" }, 400);
       const effort = /^(minimal|low|medium|high)$/.test(b.effort || "") ? b.effort : "";
       const hint = b.noAlias ? "" : await kbAliasHint(env, q);
-      const req = kbRequest(env, vs, [{ role: "user", content: q + hint }], effort);
+      const req = kbRequest(env, vs, [{ role: "user", content: q + hint }], effort, { results: b.results, threshold: b.threshold });
       const t0 = Date.now();
       const r = await kbCall(env, req);
       const j = await r.json().catch(() => ({}));
@@ -955,7 +959,8 @@ async function dongseonKbAdmin(request, env, url) {
       if (!r.ok) return json({ error: "OpenAI 오류: " + ((j.error && j.error.message) || r.status), ms }, 502);
       const { a, src } = kbParse(j);
       const u = j.usage || {};
-      return json({ model: req.model, effort: req.reasoning ? req.reasoning.effort : "", ms, hint, a, src: src.map(s => ({ doc: s.doc, pages: s.pages })),
+      return json({ model: req.model, effort: req.reasoning ? req.reasoning.effort : "", results: req.tools[0].max_num_results, threshold: (req.tools[0].ranking_options || {}).score_threshold || 0,
+        chunks: (j.output || []).filter(o => o.type === "file_search_call").reduce((n, o) => n + (o.results || []).length, 0), ms, hint, a, src: src.map(s => ({ doc: s.doc, pages: s.pages })),
         searches: (j.output || []).filter(o => o.type === "file_search_call").map(o => (o.queries || []).join(" / ")),
         tokens: { in: u.input_tokens || 0, out: u.output_tokens || 0, think: (u.output_tokens_details && u.output_tokens_details.reasoning_tokens) || 0 } });
     }
