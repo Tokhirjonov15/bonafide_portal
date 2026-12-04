@@ -752,6 +752,32 @@ function kbPagesOf(text) {   // 찾은 조각의 [p.N] 표시 → 쪽 번호들
 function kbDocName(fn) { return String(fn || "").replace(/\.txt$/i, "").replace(/^\d+_/, "").replace(/_/g, " "); }
 /* 고시 체크 요청 만들기 · 보내기 · 답 정리 — 직원 질문(ask)과 관리자 속도 시험(admin ask)이 같이 쓴다.
    effort 를 주면 Secrets OPENAI_KB_EFFORT 대신 그 값으로 (시험용) */
+/* 재고 품목 이름 → 성분 (2026-12-04): 질문에 '아트리' 같은 제품명이 있으면 성분(한글·영문)을 질문 끝에 붙여 준다.
+   약제 고시는 성분 영문명('Sodium hyaluronate 25mg 주사제')으로 적혀 있어, 제품명으로만 한 번 찾으면 기준을 놓친다(low 시험에서 3번 중 2번).
+   목록은 tools/kb_inventory.mjs 가 admin action=alias 로 kb_meta 'inv_alias' 에 넣는다: [{k:[이름들], n:제품명, ko, en, mat}] */
+let KB_ALIAS = null, KB_ALIAS_AT = 0;
+async function kbAliasHint(env, q) {
+  if (!KB_ALIAS || Date.now() - KB_ALIAS_AT > 600000) {
+    const r = await env.DB.prepare(`SELECT v FROM kb_meta WHERE k='inv_alias'`).first().catch(() => null);
+    try { KB_ALIAS = r ? JSON.parse(r.v) : []; } catch (e) { KB_ALIAS = []; }
+    KB_ALIAS_AT = Date.now();
+  }
+  const qn = String(q || "").toLowerCase().replace(/\s+/g, "");
+  const hits = [], seen = new Set();
+  for (const a of KB_ALIAS) {
+    const len = Math.max(0, ...(a.k || []).filter(k => k && qn.includes(k)).map(k => k.length));
+    if (len) hits.push({ a, len });
+  }
+  hits.sort((x, y) => y.len - x.len);
+  const out = [];
+  for (const { a } of hits) {
+    const key = (a.ko || "") + "|" + (a.en || "");
+    if (seen.has(key)) continue; seen.add(key);
+    out.push(`${a.n} = 성분 ${a.ko || "?"}${a.en ? ` (${a.en})` : ""}${a.mat ? `, ${a.mat}` : ""}`);
+    if (out.length >= 3) break;
+  }
+  return out.length ? `\n\n(참고 — 우리 병원 재고 품목의 성분: ${out.join(" / ")}. 약제 고시는 성분명(영문 포함)으로 적혀 있으니 이 성분명으로도 찾을 것)` : "";
+}
 function kbRequest(env, vs, input, effort) {
   const model = env.OPENAI_KB_MODEL || "gpt-4.1";
   const thinks = /^(o\d|gpt-5)/.test(model);   // 생각하는 모델(gpt-5·o 계열): 여러 번 찾아보고 따져 본 뒤 답한다 — 생각에도 출력 토큰을 써서 한도를 크게
@@ -810,7 +836,7 @@ async function dongseonKb(request, env, url, email) {
     for (const h of (Array.isArray(b.hist) ? b.hist : []).slice(-3)) {   // 이어지는 질문을 알아듣도록 최근 3개
       if (h && h.q && h.a) { input.push({ role: "user", content: String(h.q).slice(0, 1000) }); input.push({ role: "assistant", content: String(h.a).slice(0, 2000) }); }
     }
-    input.push({ role: "user", content: q });
+    input.push({ role: "user", content: q + await kbAliasHint(env, q) });   // 저장(kb_chat)은 직원이 쓴 질문 그대로
     const req = kbRequest(env, vs, input);
     const oa = body => kbCall(env, body);
     /* 답 정리 · 저장: 찾은 조각 → 근거(문서·쪽), 답하지 않은 질문엔 근거 없음 */
@@ -917,7 +943,8 @@ async function dongseonKbAdmin(request, env, url) {
       const q = String(b.q || "").trim().slice(0, 2000);
       if (!q) return json({ error: "q 없음" }, 400);
       const effort = /^(minimal|low|medium|high)$/.test(b.effort || "") ? b.effort : "";
-      const req = kbRequest(env, vs, [{ role: "user", content: q }], effort);
+      const hint = b.noAlias ? "" : await kbAliasHint(env, q);
+      const req = kbRequest(env, vs, [{ role: "user", content: q + hint }], effort);
       const t0 = Date.now();
       const r = await kbCall(env, req);
       const j = await r.json().catch(() => ({}));
@@ -925,11 +952,21 @@ async function dongseonKbAdmin(request, env, url) {
       if (!r.ok) return json({ error: "OpenAI 오류: " + ((j.error && j.error.message) || r.status), ms }, 502);
       const { a, src } = kbParse(j);
       const u = j.usage || {};
-      return json({ model: req.model, effort: req.reasoning ? req.reasoning.effort : "", ms, a, src: src.map(s => ({ doc: s.doc, pages: s.pages })),
+      return json({ model: req.model, effort: req.reasoning ? req.reasoning.effort : "", ms, hint, a, src: src.map(s => ({ doc: s.doc, pages: s.pages })),
         searches: (j.output || []).filter(o => o.type === "file_search_call").map(o => (o.queries || []).join(" / ")),
         tokens: { in: u.input_tokens || 0, out: u.output_tokens || 0, think: (u.output_tokens_details && u.output_tokens_details.reasoning_tokens) || 0 } });
     }
     /* 2026-12-03 — 재고 품목을 고시 체크가 알게 (tools/kb_inventory.mjs). 무거운 처리는 PC 스크립트가 하고, 여기선 목록·공공데이터 조회만 대신한다(인증키는 서버에만) */
+    /* 재고 품목 이름 → 성분 목록 넣기 (tools/kb_inventory.mjs) — 고시 체크 질문에 성분 힌트로 쓴다 */
+    if (action === "alias" && request.method === "POST") {
+      const list = await request.json().catch(() => null);
+      if (!Array.isArray(list)) return json({ error: "배열이 아님" }, 400);
+      const clean = list.slice(0, 2000).map(a => ({ k: (a.k || []).map(k => String(k).toLowerCase().replace(/\s+/g, "")).filter(k => k.length >= 3).slice(0, 8),
+        n: String(a.n || "").slice(0, 80), ko: String(a.ko || "").slice(0, 80), en: String(a.en || "").slice(0, 80), mat: String(a.mat || "").slice(0, 120) })).filter(a => a.k.length && (a.ko || a.en));
+      await env.DB.prepare(`INSERT OR REPLACE INTO kb_meta (k, v) VALUES ('inv_alias', ?)`).bind(JSON.stringify(clean)).run();
+      KB_ALIAS = null;
+      return json({ ok: true, count: clean.length });
+    }
     if (action === "products") {
       const { results } = await env.DB.prepare(`SELECT id, name, cat, kind, vendor, unit, pay_type, pay_code FROM products ORDER BY cat, name`).all();
       return json({ items: results || [] });

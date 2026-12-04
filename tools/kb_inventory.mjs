@@ -94,7 +94,8 @@ async function mfds(p) {
     const exact = nm(it).startsWith(qn), numOk = !nums.length || !/\d/.test(nm(it)) || nums.some(x => hasNum(nm(it), x));
     return {
       q, seq: pick(it, /^ITEM_SEQ$/i), name: pick(it, /^ITEM_NAME$/i), entp: pick(it, /^ENTP_NAME$/i), etc: pick(it, /ETC_OTC/i),
-      chart: strip(pick(it, /^CHART$/i)), material: material(pick(it, /MATERIAL_NAME/i)), ingr: strip(pick(it, /MAIN_ITEM_INGR|ITEM_INGR_NAME|MAIN_INGR/i)),
+      chart: strip(pick(it, /^CHART$/i)), material: material(pick(it, /MATERIAL_NAME/i)), ingr: strip(pick(it, /MAIN_ITEM_INGR|ITEM_INGR_NAME|^MAIN_INGR$/i)),
+      eng: strip(pick(it, /^MAIN_INGR_ENG$/i)),   // 약제 고시는 성분 영문명으로 적혀 있다 (2026-12-04)
       ee: strip(pick(it, /EE_DOC_DATA/i, /^EE_DOC/i, /EFCY|EFFECT/i)), ud: strip(pick(it, /UD_DOC_DATA/i, /^UD_DOC/i, /USE_METHOD/i)), pack: strip(pick(it, /PACK_UNIT/i)), edi: pick(it, /EDI_CODE/i),
       cancel: pick(it, /CANCEL_NAME/i), others: r.total, exact, numOk,
     };
@@ -127,7 +128,8 @@ const cache = (!args.includes('--refresh') && fs.existsSync(cacheFile)) ? JSON.p
 const { items } = await api('products');
 const drugs = items.filter(isDrug), goods = items.filter(p => !isDrug(p));
 console.log(`재고 품목 ${items.length}개 (약품 ${drugs.length} · 물품 ${goods.length})`);
-const todo = drugs.filter(p => !cache[p.name] || cache[p.name].noMfds);   // 식약처를 못 쓴 때 찾은 것은 다음에 다시
+/* 식약처를 못 쓴 때 찾은 것, 성분 영문명(eng)을 받기 전에 찾은 것은 다시 */
+const todo = drugs.filter(p => !cache[p.name] || cache[p.name].noMfds || (cache[p.name].m && cache[p.name].m.eng === undefined));
 if (todo.length) {
   OP = await findOp();
   if (!OP) console.log('⚠ 식약처 허가정보를 불러오지 못했습니다 — data.go.kr 에서 "식품의약품안전처_의약품 제품 허가정보" 활용신청이 필요할 수 있습니다. 심평원 약가 정보만 붙입니다.');
@@ -145,6 +147,21 @@ for (const p of todo) {
 }
 fs.writeFileSync(cacheFile, JSON.stringify(cache, null, 1));
 
+/* 질문에서 제품을 알아볼 이름들 (2026-12-04): 재고 이름·식약처 제품명과, 끝의 '주/정/캡슐…'을 뗀 이름('아트리주' → '아트리').
+   서버(action=alias)가 3글자 미만은 버린다 — '세파' 같은 짧은 이름이 엉뚱한 질문에 걸리지 않게 */
+const GENERIC = new Set(['주사액', '주사제', '프리필드', '시린지', '백신']);
+function aliasKeys(pname, mname) {
+  const base = [...queries(pname), ...queries(String(mname || '').replace(/\(.*$/, ''))];
+  const out = new Set();
+  for (const b of base) {
+    const s = b.replace(/\s+/g, '');
+    out.add(s);
+    const t = s.replace(/(프리필드시린지|프리필드|주사액|주사|주|정|캡슐|연고|크림|겔|액|시럽)$/, '');
+    if (/[가-힣]{3,}|[A-Za-z]{4,}/.test(t)) out.add(t);
+  }
+  return [...out].filter(k => k.length >= 3 && !GENERIC.has(k));
+}
+const ALIAS = [];
 /* ── 문서 만들기 ── */
 const today = new Date().toISOString().slice(0, 10);
 const L = [];
@@ -163,6 +180,7 @@ for (const [cat, list] of Object.entries(byCat)) {
     if (m) {
       L.push(`- 식약처 허가 제품명: ${m.name}${m.entp ? ` · 업체: ${m.entp}` : ''}${m.etc ? ` · ${m.etc}` : ''}${m.cancel && !/정상/.test(m.cancel) ? ` · 상태: ${m.cancel}` : ''}`);
       if (m.material || m.ingr) L.push(`- 성분·함량: ${m.material || m.ingr}`);
+      if (m.eng) L.push(`- 성분 영문명: ${m.eng}`);
       if (m.chart) L.push(`- 모양(성상): ${cut(m.chart, 200)}`);
       if (m.pack) L.push(`- 포장: ${cut(m.pack, 120)}`);
       if (m.ee) L.push(`- 쓰임새(허가 효능효과): ${cut(m.ee, 450)}`);
@@ -176,7 +194,13 @@ for (const [cat, list] of Object.entries(byCat)) {
     if (d) L.push(`- 심평원 약가기준정보: 코드 ${d.code} (${d.name}) · 급여 구분: ${d.payType || '-'} · 상한금액 ${d.price ? d.price.toLocaleString('ko-KR') + '원' : '-'} · 투여경로: ${d.route || '-'} · 규격: ${d.spec || ''}${d.unit || ''}${d.kind ? ' · ' + d.kind : ''}${d.byName ? ` (재고 품목 이름 '${queries(p.name)[0]}'(으)로 찾은 것 — 이름이 다르면 다른 제품일 수 있다)` : ''}`);
     if (d && !m) { const ing = /\(([^)_]+)\)/.exec(d.name); if (ing && /[가-힣]/.test(ing[1])) L.push(`- 성분(심평원 약가 제품명 괄호 속): ${ing[1]}`); }
     const ingName = m && (m.material ? m.material.split(',')[0].replace(/\s[\d.].*$/, '') : m.ingr.split(/[,\]]/).pop());
-    L.push(`- 고시 찾기: ${ingName ? `성분명 '${ingName.trim()}'(으)로 ` : ''}'요양급여 적용기준 세부사항 약제'와 약제 청구 자료에서 찾는다.`);
+    L.push(`- 고시 찾기: ${ingName ? `성분명 '${ingName.trim()}'${m.eng ? ` / '${m.eng}'` : ''}(으)로 ` : ''}'요양급여 적용기준 세부사항 약제'와 약제 청구 자료에서 찾는다.`);
+    if (ingName) {
+      /* 성분이 3개 넘는 복합제(수액·비타민 등)는 첫 성분만 쓰면 그 성분 단일제로 오해한다 → '등(복합제)' */
+      const parts = String(m.eng || '').split('/').filter(Boolean), multi = parts.length > 2;
+      ALIAS.push({ k: aliasKeys(p.name, m.name), n: p.name, ko: ingName.trim() + (multi ? ' 등(복합제)' : ''), en: multi ? parts.slice(0, 2).join('/') + ' 등' : (m.eng || ''),
+        mat: multi ? '' : (m.material || '').split(',')[0].replace(/^[^\d]*/, '').trim() });
+    }
   }
 }
 L.push(''); L.push('■ 물품 (보조기·부목·드레싱·소모품 등 — 재고 카테고리별 품목 이름)');
@@ -187,7 +211,12 @@ const text = L.join('\n') + '\n';
 const out = path.join(dir, '16_재고관리_품목_정보.txt');
 fs.writeFileSync(out, text);
 console.log(`만듦: ${out} (${Math.round(Buffer.byteLength(text) / 1024)}KB)`);
+fs.writeFileSync(path.join(dir, '..', 'kb_inv_alias.json'), JSON.stringify(ALIAS, null, 1));   // 서버에 넣는 '제품명 → 성분' 목록 (확인용)
 if (!NO_UPLOAD) {
   const j = await api('upload', '', { method: 'POST', headers: { 'content-type': 'text/plain; charset=utf-8', 'x-name': encodeURIComponent(path.basename(out)), 'x-replace': '1' }, body: text });
   console.log(`올림 → ${j.status}${j.removed ? ` · 예전 것 ${j.removed}개 지움` : ''}`);
+  const a = await api('alias', '', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(ALIAS) });
+  console.log(`제품명 → 성분 힌트 ${a.count}개 넣음`);
 }
+await new Promise(r => setTimeout(r, 300));   // Windows Node 'Assertion failed … async.c' 피하기
+process.exit(0);
