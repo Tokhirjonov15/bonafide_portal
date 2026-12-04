@@ -518,7 +518,8 @@ function dayRatios(ids,bookings,blocks,endMin){
     const mark=(s,e,v)=>{for(let m=s;m<e;m+=SLOT){const i=(m-DAY_START)/SLOT;if(i>=0&&i<slots)occ[i]=v;}};
     let usable=0,visit=0;
     for(const b of blocks.filter(x=>x.therapistId===id)){if(b.kind==='off'||shared.has(key(b)))mark(b.startMin,b.endMin,'off');else{mark(b.startMin,b.endMin,'used');usable++;}}
-    for(const b of bookings.filter(x=>x.therapistId===id)){mark(b.startMin,b.startMin+b.durationMin,'used');usable++;if(b.visited)visit++;}
+    /* 2026-12-04 요청: 내원률은 비급여만 — 급여도수 예약은 그 시간을 비근무처럼 뺀다(칸에도 내원에도 안 셈) */
+    for(const b of bookings.filter(x=>x.therapistId===id)){if(normalizeCode(b.code).includes('급여도수')){mark(b.startMin,b.startMin+b.durationMin,'off');continue;}mark(b.startMin,b.startMin+b.durationMin,'used');usable++;if(b.visited)visit++;}
     for(let i=0;i<slots;i+=2)if(occ[i]==='free')usable++;
     out.set(id,usable===0?null:{usable,visit,ratio:visit/usable});}
   return out;}
