@@ -1,0 +1,243 @@
+<!doctype html>
+<!-- PC 설치방법 (2026-12-07) — 동선관리 매뉴얼의 [설치방법] 탭. 진료실 간호·어시 PC 캡처 바, 처방 확인 요청, 원장님 알림. 클리닉 요청: '설치방법 칸을 따로 만들어서 매뉴얼처럼' -->
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>PC 설치방법</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jua&family=Noto+Sans+KR:wght@400;500;700;900&display=swap">
+<style>
+/* 사용법(index.html)과 같은 모양 — 번호 붙은 단계, 단계마다 짧은 설명 + 복사할 한 줄 */
+:root{
+  --bg:#f5f7fc; --paper:#ffffff; --ink:#1d2433; --ink2:#5a6478; --line:#e1e6f0;
+  --accent:#4f6bed; --accent-soft:#e9edfd;
+  --go:#e5484d; --go-soft:#fdeceb;
+  --done:#169a4a; --done-soft:#e5f6ec;
+  --code-bg:#1e2433; --code-ink:#e8ecf7;
+  --display:"Jua","Noto Sans KR",system-ui,sans-serif;
+  --body:"Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;
+  --r:18px;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#12151d; --paper:#1b2029; --ink:#eef1f7; --ink2:#a4adbf; --line:#2c3341;
+  --accent:#8ea2ff; --accent-soft:#242c4a; --go:#ff7a7e; --go-soft:#3a2224; --done:#4fd283; --done-soft:#19301f;
+  --code-bg:#0d1017; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#12151d; --paper:#1b2029; --ink:#eef1f7; --ink2:#a4adbf; --line:#2c3341;
+  --accent:#8ea2ff; --accent-soft:#242c4a; --go:#ff7a7e; --go-soft:#3a2224; --done:#4fd283; --done-soft:#19301f;
+  --code-bg:#0d1017; color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);font-size:17px;line-height:1.75;word-break:keep-all;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:0 64px}
+.wrap{max-width:880px;margin:0 auto}
+h1,h2,h3{font-family:var(--display);font-weight:400;text-wrap:balance;margin:0;letter-spacing:.01em}
+p{margin:0}
+b,strong{font-weight:700}
+
+/* tabs: 사용법 | 설치방법 */
+.tabs{display:flex;gap:8px;padding-top:16px}
+.tabs a{font:700 15px var(--body);padding:8px 18px;border-radius:99px;text-decoration:none;color:var(--ink2);background:var(--paper);border:1px solid var(--line)}
+.tabs a[aria-current="page"]{background:var(--accent);color:#fff;border-color:var(--accent)}
+.tabs a:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+
+.hero{padding-block:28px 22px;display:grid;gap:14px}
+.hero .tag{display:inline-flex;justify-self:start;background:var(--accent-soft);color:var(--accent);font-weight:700;font-size:14px;padding:5px 14px;border-radius:99px}
+.hero h1{font-size:clamp(32px,6.5vw,50px);line-height:1.15}
+.hero h1 em{font-style:normal;color:var(--accent)}
+.hero .lead{font-size:18px;color:var(--ink2);max-width:38em}
+
+.toc{background:var(--paper);border:1px solid var(--line);border-radius:var(--r);padding:18px 20px}
+.toc h2{font-size:20px;margin-bottom:8px}
+.toc ol{margin:0;padding-left:1.4em;font-size:16px}
+.toc a{color:var(--ink);text-decoration:none;border-bottom:1px dashed var(--line)}
+.toc a:hover{color:var(--accent)}
+
+/* which PC — three cards */
+.pcs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.pcs div{background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:14px 16px;display:grid;gap:4px;min-width:0}
+.pcs .big{font-family:var(--display);font-size:22px;line-height:1.25}
+.pcs .s{color:var(--ink2);font-size:15px;line-height:1.55}
+
+.lesson{background:var(--paper);border:1px solid var(--line);border-radius:24px;padding:26px 24px;margin-top:18px;display:grid;gap:14px}
+.lesson > *{min-width:0}
+.lhead{display:flex;gap:14px;align-items:center}
+.num{flex:none;width:46px;height:46px;border-radius:14px;background:var(--accent);color:#fff;display:grid;place-items:center;font-family:var(--display);font-size:24px}
+.lhead h2{font-size:clamp(23px,4.2vw,30px);line-height:1.25}
+.where{display:inline-flex;gap:6px;flex-wrap:wrap}
+.where span{font:700 14px/1 var(--body);padding:7px 11px;border-radius:8px;background:var(--accent-soft);color:var(--accent)}
+.where span.admin{background:var(--go-soft);color:var(--go)}
+.say{font-size:17.5px}
+.steps{margin:0;padding-left:1.4em;display:grid;gap:6px}
+.tip{background:var(--accent-soft);border-radius:14px;padding:12px 16px;font-size:16px;line-height:1.65}
+.tip b{color:var(--accent)}
+.warn{background:var(--go-soft);border-radius:14px;padding:12px 16px;font-size:16px;line-height:1.65}
+.warn b{color:var(--go)}
+.ok{background:var(--done-soft);border-radius:14px;padding:12px 16px;font-size:16px;line-height:1.65}
+.ok b{color:var(--done)}
+
+/* command to copy */
+.cmd{position:relative;background:var(--code-bg);color:var(--code-ink);border-radius:14px;padding:14px 16px;padding-right:92px}
+.cmd code{display:block;font:500 14px/1.6 ui-monospace,Consolas,"D2Coding",monospace;white-space:pre-wrap;word-break:break-all}
+.cmd button{position:absolute;top:10px;right:10px;font:700 14px var(--body);padding:7px 12px;border-radius:9px;border:0;background:var(--accent);color:#fff;cursor:pointer}
+.cmd button.done{background:var(--done)}
+.cmd button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+
+details{border:1px solid var(--line);border-radius:14px;padding:12px 16px;background:var(--bg)}
+details + details{margin-top:10px}
+summary{cursor:pointer;font-weight:700;font-size:17px}
+details p,details ol{margin-top:8px;font-size:16px}
+.foot{margin-top:28px;text-align:center;color:var(--ink2);font-size:13.5px}
+kbd{font:700 13px var(--body);border:1px solid var(--line);border-bottom-width:2px;border-radius:6px;padding:1px 6px;background:var(--paper)}
+@media (max-width:620px){
+  body{font-size:16px}
+  .pcs{grid-template-columns:minmax(0,1fr)}
+  .lesson{padding:20px 16px}
+  .cmd{padding-right:16px;padding-top:52px}
+}
+@media print{
+  body{background:#fff;font-size:12.5pt}
+  .tabs,.cmd button{display:none}
+  .cmd{padding-right:16px}
+  .lesson{break-inside:avoid}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<nav class="tabs" aria-label="매뉴얼">
+  <a href="index.html">사용법</a>
+  <a href="install.html" aria-current="page">설치방법</a>
+</nav>
+
+<header class="hero">
+  <span class="tag">반듯한정형외과 · 설치 담당자용</span>
+  <h1>PC 설치, <em>이 순서로</em> 해요</h1>
+  <p class="lead">진료실 PC에 캡처 바와 <b>처방 확인</b> 기능을 넣는 방법이에요. PowerShell 창에 한 줄을 붙여 넣으면 나머지는 알아서 설치돼요.</p>
+</header>
+
+<nav class="toc" aria-label="차례">
+  <h2>차례</h2>
+  <ol>
+    <li><a href="#which">어느 PC에 무엇을 설치하나요</a></li>
+    <li><a href="#ps">PowerShell 여는 법</a></li>
+    <li><a href="#bar">간호·어시 PC: 캡처 바</a></li>
+    <li><a href="#rx">간호·어시 PC: 원장님 확인 요청 버튼</a></li>
+    <li><a href="#doc">원장님 PC: 처방 확인 알림</a></li>
+    <li><a href="#test">테스트 환자로 시험하기</a></li>
+    <li><a href="#help">잘 안 될 때</a></li>
+  </ol>
+</nav>
+
+<!-- 1 -->
+<section class="lesson" id="which">
+  <div class="lhead"><span class="num">1</span><h2>어느 PC에 무엇을 설치하나요</h2></div>
+  <p class="say">진료실마다 PC가 두 대 있어요. 진료실 <b>1, 2, 3</b> 모두 같은 방법으로 해요.</p>
+  <div class="pcs">
+    <div><span class="big">간호·어시 PC</span><span class="s"><b>진료실1-1 · 2-1 · 3-1</b><br>캡처 바(3번) + 원장님 확인 요청 버튼(4번)</span></div>
+    <div><span class="big">원장님 PC</span><span class="s"><b>진료실1 · 2 · 3</b><br>처방 확인 알림(5번). 캡처 바는 이미 있어요.</span></div>
+  </div>
+  <p class="tip"><b>순서가 중요해요.</b> 간호·어시 PC는 3번을 먼저 하고 4번을 해요. 원장님께는 <b>자기 진료실</b>에서 온 요청만 보여요.</p>
+</section>
+
+<!-- 2 -->
+<section class="lesson" id="ps">
+  <div class="lhead"><span class="num">2</span><h2>PowerShell 여는 법</h2></div>
+  <p class="say">먼저 그 PC를 <b>평소 쓰는 Windows 계정</b>으로 로그인해요.</p>
+  <ol class="steps">
+    <li>키보드의 <kbd>Windows</kbd> 키를 누르고 <b>powershell</b> 이라고 적어요.</li>
+    <li><b>일반 실행</b>: 나온 <b>Windows PowerShell</b> 을 그냥 눌러요.</li>
+    <li><b>관리자 권한으로 실행</b>: <b>Windows PowerShell</b> 에서 마우스 오른쪽 버튼 → <b>관리자 권한으로 실행</b> → <b>예</b>.</li>
+    <li>아래 단계의 <b>[복사]</b>를 누르고, 파란 창에 마우스 오른쪽 버튼을 누르면 붙여 넣어져요. 그다음 <kbd>Enter</kbd>.</li>
+  </ol>
+  <p class="warn"><b>단계마다 일반/관리자가 달라요.</b> 단계 제목 아래 표시를 꼭 보세요. 관리자 실행 때 <b>다른 계정의 비밀번호</b>를 물으면 멈추고 담당자에게 알려 주세요.</p>
+</section>
+
+<!-- 3 -->
+<section class="lesson" id="bar">
+  <div class="lhead"><span class="num">3</span><h2>간호·어시 PC: 캡처 바</h2></div>
+  <div class="where"><span>진료실1-1 · 2-1 · 3-1</span><span>일반 실행</span></div>
+  <div class="cmd"><code>[Net.ServicePointManager]::SecurityProtocol='Tls12'; irm https://bonafide-portal.seoulgijibae.workers.dev/dongseon/bit/assist-setup.txt | iex</code><button type="button">복사</button></div>
+  <ol class="steps">
+    <li><b>Clinic room number</b> 에 진료실 번호를 적어요. 예: 진료실1-1 이면 <b>1</b></li>
+    <li><b>N or Y</b> 에는 <b>N</b> 을 적어요. (슬립은 원장님 PC가 보내요)</li>
+    <li><b>bitbot 비밀번호</b>를 물으면 담당자가 직접 적어요. 글자가 안 보여도 정상이에요.</li>
+  </ol>
+  <p class="ok"><b>끝났어요:</b> 화면 위 가운데에 <b>[캡처] 바</b>가 떠요. 바에 지금 비트에 열린 환자 이름이 보여요.</p>
+</section>
+
+<!-- 4 -->
+<section class="lesson" id="rx">
+  <div class="lhead"><span class="num">4</span><h2>간호·어시 PC: 원장님 확인 요청 버튼</h2></div>
+  <div class="where"><span>같은 PC (진료실N-1)</span><span class="admin">관리자 권한으로 실행</span></div>
+  <p class="say">비트가 관리자 권한으로 켜져 있어서, 바가 비트의 <b>[저장]</b>을 누르려면 관리자 권한이 필요해요.</p>
+  <div class="cmd"><code>[Net.ServicePointManager]::SecurityProtocol='Tls12'; iex (irm https://bonafide-portal.seoulgijibae.workers.dev/dongseon/bit/rx-setup.txt)</code><button type="button">복사</button></div>
+  <p class="ok"><b>끝났어요:</b> 마지막 줄에 초록색 <b>PASS</b> 가 나오고, 바에 <b>주황색 버튼</b>이 생겨요.</p>
+</section>
+
+<!-- 5 -->
+<section class="lesson" id="doc">
+  <div class="lhead"><span class="num">5</span><h2>원장님 PC: 처방 확인 알림</h2></div>
+  <div class="where"><span>진료실1 · 2 · 3</span><span>일반 실행</span></div>
+  <div class="cmd"><code>[Net.ServicePointManager]::SecurityProtocol='Tls12'; iex (irm https://bonafide-portal.seoulgijibae.workers.dev/dongseon/bit/rx-doctor.txt)</code><button type="button">복사</button></div>
+  <p class="ok"><b>끝났어요:</b> 초록색 <b>PASS</b> 가 나오고, 바 오른쪽에 회색 <b>[처방 확인]</b> 버튼이 생겨요.</p>
+  <p class="tip"><b>원장님 PC에 캡처 바가 없으면</b> 먼저 USB의 <b>진료실PC_설치.bat</b> 으로 캡처 바를 설치해요.</p>
+</section>
+
+<!-- 6 -->
+<section class="lesson" id="test">
+  <div class="lhead"><span class="num">6</span><h2>테스트 환자로 시험하기</h2></div>
+  <p class="warn"><b>꼭 테스트 환자로만 해요.</b> 실제 환자로 시험하지 마세요.</p>
+  <ol class="steps">
+    <li>간호·어시 PC 비트에서 테스트 환자의 처방을 바꿔요. <b>[저장]은 누르지 않아요.</b></li>
+    <li>바의 주황색 <b>[원장님 확인 요청]</b>을 눌러요.</li>
+    <li>원장님 PC 바 아래에 빨간 알림이 떠요. <b>[확인]</b>을 눌러요.</li>
+    <li>간호·어시 PC 비트에서 처방이 <b>저절로 저장</b>되면 성공이에요.</li>
+  </ol>
+  <p class="tip"><b>다른 진료실 원장님 PC에는 알림이 뜨지 않아야</b> 맞아요. 진료실마다 한 번씩 시험해 주세요.</p>
+</section>
+
+<!-- 7 -->
+<section class="lesson" id="help">
+  <div class="lhead"><span class="num">7</span><h2>잘 안 될 때</h2></div>
+  <details>
+    <summary>빨간 글씨 FAIL 이 나와요</summary>
+    <p>창 전체를 휴대폰으로 사진 찍어서 담당자에게 보내 주세요. 같은 줄을 다시 실행해도 괜찮아요.</p>
+  </details>
+  <details>
+    <summary>바가 화면에 안 보여요</summary>
+    <p>1~2분 기다리거나 PC에 다시 로그인해 보세요. 그래도 없으면 <b>C:\Users\(계정)\AppData\Local\bitplus_watcher\slip_capture.log</b> 파일을 담당자에게 보내 주세요.</p>
+  </details>
+  <details>
+    <summary>관리자 실행 때 다른 계정 비밀번호를 물어요</summary>
+    <p>멈추고 담당자에게 알려 주세요. 다른 계정으로 설치하면 바가 그 계정에만 떠서 지금 계정에서는 안 보여요.</p>
+  </details>
+  <details>
+    <summary>'이 시스템에서 스크립트를 실행할 수 없으므로' 라는 글이 나와요</summary>
+    <p>붙여 넣은 줄이 잘렸을 수 있어요. [복사]를 다시 눌러 한 줄 전체를 붙여 넣어 주세요.</p>
+  </details>
+  <details>
+    <summary>처방 확인 기능을 잠깐 끄고 싶어요</summary>
+    <p>담당자에게 알려 주세요. 자동 저장만 끄거나(<b>rx_nosave.on</b>), 버튼을 없앨 수 있어요.</p>
+  </details>
+</section>
+
+<p class="foot">반듯한정형외과 · 동선관리 PC 설치방법 · 2026-12</p>
+</div>
+<script>
+/* [복사]: 명령 한 줄을 클립보드로 — iframe 안에서 clipboard API 가 막히면 글자를 선택해 둔다(Ctrl+C) */
+document.querySelectorAll('.cmd button').forEach(function(b){
+  b.addEventListener('click',function(){
+    var code=b.parentNode.querySelector('code'),t=code.textContent.trim();
+    var done=function(){b.textContent='복사됨';b.classList.add('done');setTimeout(function(){b.textContent='복사';b.classList.remove('done');},1800);};
+    var pick=function(){var r=document.createRange();r.selectNodeContents(code);var s=window.getSelection();s.removeAllRanges();s.addRange(r);
+      try{if(document.execCommand('copy')){done();return;}}catch(e){}b.textContent='Ctrl+C';};
+    if(navigator.clipboard&&window.isSecureContext){navigator.clipboard.writeText(t).then(done,pick);}else pick();
+  });
+});
+</script>
+</body>
+</html>

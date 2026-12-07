@@ -154,7 +154,13 @@ mark.hl.cur{background:#f97316;color:#fff;box-shadow:0 0 0 2px #f97316}
 @media (prefers-reduced-motion:no-preference){a{transition:color .15s}}
 </style>
 
-<style>body{margin:0}img{max-width:100%}[hidden]{display:none!important}</style>
+<style>body{margin:0}img{max-width:100%}[hidden]{display:none!important}
+/* 사용법 | 설치방법 탭 (2026-12-07) */
+.tabs{display:flex;gap:8px;padding-top:16px}
+.tabs a{font:700 15px var(--body);padding:8px 18px;border-radius:99px;text-decoration:none;color:var(--ink2);background:var(--paper);border:1px solid var(--line)}
+.tabs a[aria-current="page"]{background:var(--accent);color:#fff;border-color:var(--accent)}
+.tabs a:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+@media print{.tabs{display:none}}</style>
 </head>
 <body>
 <div class="find" role="search">
@@ -166,6 +172,11 @@ mark.hl.cur{background:#f97316;color:#fff;box-shadow:0 0 0 2px #f97316}
   </div>
 </div>
 <div class="wrap">
+
+<nav class="tabs" aria-label="매뉴얼">
+  <a href="index.html" aria-current="page">사용법</a>
+  <a href="install.html">설치방법</a>
+</nav>
 
 <header class="hero">
   <span class="tag">반듯한정형외과 · 직원용</span>
