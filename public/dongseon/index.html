@@ -915,6 +915,7 @@ html[data-theme="light"] .queue-info{background:var(--amber-bg);border-color:rgb
   .hold-time{display:flex;align-items:center;gap:6px;margin:6px 12px 12px;padding:6px 10px;border-radius:9px;background:rgba(217,119,6,.12);color:#b45309;font-weight:800;font-size:13px}
   .hold-time svg{width:15px;height:15px}.hold-time b{margin-left:auto;font-variant-numeric:tabular-nums;font-size:15px}
   .rv-rooms{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:8px 0}
+  .rv-rm.rv-green{border-color:#16a34a;color:#166534;margin-left:8px}.rv-rm.rv-green.on{background:#16a34a;color:#fff;border-color:#16a34a}   /* 그린만 보기 (2026-12-07) */
   .rv-rm{border:1px solid var(--line);background:var(--panel);color:var(--text);border-radius:999px;padding:4px 12px;font-size:13px;font-weight:700;cursor:pointer}
   .rv-rm b{color:var(--muted);font-weight:800;margin-left:2px}.rv-rm.on{border-color:var(--blue);background:var(--blue-bg);color:var(--blue)}.rv-rm.on b{color:var(--blue)}
   .rv-print{margin-left:auto}
@@ -3533,6 +3534,9 @@ var BIT_RESV_ROOM='';   // 진료 예약 화면에서 고른 진료실('' = 전�
 function bitResvRooms(items){const n=r=>{const m=/(\d+)/.exec(r||'');return m?+m[1]:999;};
   return [...new Set((items||[]).filter(x=>!x.block&&x.room).map(x=>String(x.room)))].sort((a,b)=>n(a)-n(b)||a.localeCompare(b));}
 function setBitResvRoom(r){BIT_RESV_ROOM=r||'';renderBitResvScreen();}
+/* 그린만 보기 (2026-12-07 요청): 예약 메모에 '그린'이 있는 환자만 — 진료실 버튼과 함께 쓸 수 있다. 인쇄도 그대로 */
+var BIT_RESV_GREEN=false;const bitResvIsGreen=x=>/그린/.test(String((x&&x.memo)||''));
+function toggleBitResvGreen(){BIT_RESV_GREEN=!BIT_RESV_GREEN;renderBitResvScreen();}
 /* 그 날 4층 비급여 예약 시각 — 차트번호 → ['11:00 CM10', …] (포털 4층 스케줄 pt4Day/{날짜}) */
 async function bitResvF4(D){const out={};try{let doc=PT4_DAYS[D];if(doc===undefined&&cloud.pt4Col){const sn=await cloud.pt4Col.doc(D).get();doc=sn.exists?sn.data():null;}
   const hm2=m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
@@ -3541,7 +3545,7 @@ async function bitResvF4(D){const out={};try{let doc=PT4_DAYS[D];if(doc===undefi
 /* 진료실별 예약 명단 인쇄 (2026-10-03 요청): 차트번호 · 성함 · 예약시간 · 비트메모(+ 아래에 그 날 4층 비급여 예약 시각, 2026-10-10 — 특이사항 대신) · 수기메모(빈칸, 비트메모와 같은 폭 — 2026-10-05). 취소·예약금지는 뺀다. 전체면 진료실마다 쪽을 나눈다 */
 async function printBitResv(){
   const D=bitResvDate||localYMD(new Date());const st=bitResvStats(D);const F4=await bitResvF4(D);
-  const live=st.items.filter(x=>!x.block&&!(x.sts==='OC'||x.ostt==='CN'));
+  const live=st.items.filter(x=>!x.block&&!(x.sts==='OC'||x.ostt==='CN')&&(!BIT_RESV_GREEN||bitResvIsGreen(x)));
   const rooms=BIT_RESV_ROOM?[BIT_RESV_ROOM]:bitResvRooms(live);
   if(!rooms.length){alert('인쇄할 예약이 없습니다.');return;}
   const wd=['일','월','화','수','목','금','토'][new Date(D+'T12:00:00').getDay()];
@@ -3573,8 +3577,9 @@ function renderBitResvSection(D){
   const rmList=bitResvRooms(st.items);if(BIT_RESV_ROOM&&!rmList.includes(BIT_RESV_ROOM))BIT_RESV_ROOM='';
   const cnt=r=>st.items.filter(x=>!x.block&&!(x.sts==='OC'||x.ostt==='CN')&&(!r||x.room===r)).length;
   const roomBar=`<div class="rv-rooms">${['',...rmList].map(r=>`<button type="button" class="rv-rm${BIT_RESV_ROOM===r?' on':''}" onclick="setBitResvRoom('${esc(r)}')">${r?esc(r):'전체'} <b>${cnt(r)}</b></button>`).join('')}
+    <button type="button" class="rv-rm rv-green${BIT_RESV_GREEN?' on':''}" onclick="toggleBitResvGreen()" title="예약 메모에 '그린'이 있는 환자만 (다시 누르면 전체)">그린 <b>${st.items.filter(x=>!x.block&&!(x.sts==='OC'||x.ostt==='CN')&&(!BIT_RESV_ROOM||x.room===BIT_RESV_ROOM)&&bitResvIsGreen(x)).length}</b></button>
     <button type="button" class="btn sm rv-print" onclick="printBitResv()" title="${BIT_RESV_ROOM?esc(BIT_RESV_ROOM)+' 예약 명단 인쇄':'진료실별로 나눠서 인쇄'}"><i data-lucide="printer"></i> ${BIT_RESV_ROOM?esc(BIT_RESV_ROOM)+' ':''}인쇄</button></div>`;
-  const rows=st.items.filter(x=>!BIT_RESV_ROOM||x.room===BIT_RESV_ROOM).slice().sort((a,b)=>String(a.t).localeCompare(String(b.t))||String(a.room).localeCompare(String(b.room))).map(x=>{
+  const rows=st.items.filter(x=>(!BIT_RESV_ROOM||x.room===BIT_RESV_ROOM)&&(!BIT_RESV_GREEN||(!x.block&&bitResvIsGreen(x)))).slice().sort((a,b)=>String(a.t).localeCompare(String(b.t))||String(a.room).localeCompare(String(b.room))).map(x=>{
     if(x.block)return `<div class="rv-row block" title="접수 PC 가 비트 예약관리에서 막아 둔 시간대(가짜 환자 '예약금지')"><span class="rv-t">${esc(x.t||'')}</span><span class="rv-room">${esc(x.room||'')}</span><span class="rv-name">예약금지</span><span class="rv-memo">${esc((x.memo||'').replace(/^\[신규예약\]/,'').replace(/^-+|-+$/g,'').trim())}</span><span class="rv-st">막음</span></div>`;
     const arrived=BIT_RSV_ARRIVED(x.ostt)||!!x.acp;const canc=x.sts==='OC'||x.ostt==='CN';
     const tm=st.tMin(x.t);const late=!canc&&!arrived&&D===st.today&&tm!==null&&st.nowM-tm>10;
