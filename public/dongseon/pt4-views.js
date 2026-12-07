@@ -999,6 +999,19 @@ window.rosterAdd=async()=>{const el=document.getElementById('rosterNew');const n
       if(ctx.d.th.includes(id))return {ok:false,message:'skip'};ctx.d.th.push(id);return {ok:true};});if(x&&x.ok)put++;}}
   finally{NO_UNDO=nu;}
   if(el)el.value='';safeRender();toast(`${n} 님을 추가했습니다 — 오늘${put>1?`부터 ${put}일`:''} 스케줄 표 맨 오른쪽과 통계 표에 나옵니다`,5000);};
+/* 수기치료(Manual Tx) 치료사별 건수 (2026-12-07 요청) — 그 달 날짜별 Manual Tx 표(숨긴 줄 제외)의 치료사 이름으로 센다. 대소문자만 다른 이름은 하나로, 순서는 Manual Tx 명단 순서 */
+function manualStatHtml(docs){const days=docs.filter(d=>(d.manual||[]).some(m=>!m.hidden&&String(m.therapistName||'').trim()));
+  const key=n=>String(n||'').trim().toUpperCase();const names=new Map();const by=new Map();
+  MANUAL_FIXED.forEach(n=>{if(!names.has(key(n)))names.set(key(n),n);});
+  days.forEach(d=>(d.manual||[]).forEach(m=>{if(m.hidden)return;const n=String(m.therapistName||'').trim();if(!n)return;const k=key(n);if(!names.has(k))names.set(k,n);
+    if(!by.has(k))by.set(k,new Map());const r=by.get(k);r.set(d.date,(r.get(d.date)||0)+1);}));
+  const ks=[...names.keys()].filter(k=>by.has(k));
+  const tot=k=>[...by.get(k).values()].reduce((a,b)=>a+b,0);const all=ks.reduce((a,k)=>a+tot(k),0);
+  if(!ks.length)return `<h2 class="h2">수기치료 (Manual Tx)</h2><p class="note">이 달 Manual Tx 기록이 없습니다.</p>`;
+  return `<h2 class="h2">수기치료 (Manual Tx) · 치료사별 <span class="who small">이 달 ${all}건</span></h2>
+    <div class="scroll"><table class="plain" style="max-width:none"><thead><tr><th>치료사</th><th>합계</th>${days.map(d=>`<th title="${d.date}">${Number(d.date.slice(8))}일</th>`).join('')}</tr></thead><tbody>
+    ${ks.map(k=>`<tr><td>${esc(names.get(k))}</td><td><strong>${tot(k)}</strong></td>${days.map(d=>{const v=by.get(k).get(d.date)||0;return `<td class="${v?'':'muted'}"${v?' style="background:#d9ead3"':''}>${v||''}</td>`;}).join('')}</tr>`).join('')}
+    </tbody></table></div><p class="note">스케줄 오른쪽 Manual Tx 표에 적힌 치료사 이름으로 셉니다. 이름이 틀리게 적힌 줄은 따로 한 줄로 나옵니다 — 스케줄에서 고쳐 주세요.</p>`;}
 function renderTreatPage(){const {year,month,ym}=pickYm(R.q);const docs=monthDocs(ym);
   let h=`<div class="daybar"><h1>치료 통계 · ${year}년 ${month}월</h1><div class="days" style="margin:0">${monthPills('treat',ym)}</div></div>`;
   if(!docs)return h+LOADING;const b=breakdown(docs);
@@ -1011,6 +1024,7 @@ function renderTreatPage(){const {year,month,ym}=pickYm(R.q);const docs=monthDoc
     <p class="who small" style="margin:2px 0">표에서 칸을 끌어서 고르면 [복사] — 폰은 칸을 꾹 누른 채 끌거나, 한 칸 누르고 끝 칸을 누르세요.</p>
     <div class="code-tables">${b.month_.map(t=>codeTable(t,b.therapists,'합계')).join('')}</div>
     ${b.other.length?`<p class="note">목록에 없는 코드: ${b.other.map(o=>`${esc(o.code)} ${o.total}건`).join(', ')}. 예약 입력창에서 코드를 목록대로 고쳐 주세요.</p>`:''}
+    ${manualStatHtml(docs)}
     <h2 class="h2">일자별</h2>
     ${b.days.map(d=>`<details class="day-details" ${TREAT_OPEN?'open':''}><summary><strong>${d.day}일</strong> <span class="who small">${d.date}</span> · 총 ${d.total}건 <a href="${href('schedule',{date:d.date})}" class="pill small">스케줄 보기</a></summary>
       <div class="code-tables">${d.tables.map(t=>codeTable(t,b.therapists,String(d.day))).join('')}</div></details>`).join('')}
