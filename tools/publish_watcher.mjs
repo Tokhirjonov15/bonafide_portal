@@ -3,6 +3,7 @@
 // 같은 날 DB 에이전트도: tools/bit_db_agent.ps1 → bit_db_agent.ps1 + agent.json { ver = 파일 안의 $VER, sha256 } (db2.8 부터 스스로 바꾼다)
 //   node tools/publish_watcher.mjs            (둘 다)
 //   node tools/publish_watcher.mjs watcher    (감시만)   /   node tools/publish_watcher.mjs agent   (DB 에이전트만)   /   … capture (캡처 바만)
+//   node tools/publish_watcher.mjs setup      (설치 스크립트 bitplus_install.ps1 · slip_capture_install.ps1 — 한 줄 설치용, 2026-12-07)
 import fs from 'node:fs'; import path from 'node:path'; import crypto from 'node:crypto';
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), '..');
 const dir = path.join(root, 'public', 'dongseon', 'bit');
@@ -23,4 +24,16 @@ for (const it of items) {
   const sha256 = crypto.createHash('sha256').update(buf).digest('hex').toUpperCase();
   fs.writeFileSync(path.join(dir, it.json), JSON.stringify({ ver: m[1], sha256, at: new Date().toISOString() }) + '\n');
   console.log('published', it.src, m[1], sha256);
+}
+/* 설치 스크립트 (2026-12-07, 진료실 어시 PC 한 줄 설치 assist-setup.txt): USB 없이 사이트에서 받아 쓰도록 그대로 복사 + setup.json { files: { 이름: sha256 } }.
+   버전 표시가 없는 파일이라 sha256 만 — assist_install.ps1 이 받은 뒤 이 값과 맞는지 확인한다 */
+if (!only || only === 'setup') {
+  const files = {};
+  for (const src of ['bitplus_install.ps1', 'slip_capture_install.ps1']) {
+    const buf = fs.readFileSync(path.join(root, 'tools', src));
+    fs.writeFileSync(path.join(dir, src), buf);
+    files[src] = crypto.createHash('sha256').update(buf).digest('hex').toUpperCase();
+    console.log('published', src, files[src]);
+  }
+  fs.writeFileSync(path.join(dir, 'setup.json'), JSON.stringify({ files, at: new Date().toISOString() }) + '\n');
 }
