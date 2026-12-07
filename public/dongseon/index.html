@@ -2639,7 +2639,8 @@ try{if(localStorage.getItem("dsTopbarHidden")==="1")document.body.classList.add(
 <!-- 진료지원 모달 (2026-10-05): 오늘 처방 D/C · 오늘 새로 쓴 차팅을 환자별로 — 직원 모두 -->
 <div class="modal-bg" id="supportModal">
   <div class="modal" style="width:760px">
-    <h3><i data-lucide="clipboard-check"></i> 진료지원 <span class="hint" id="supportSum" style="font-weight:400;margin-left:6px"></span></h3>
+    <!-- 닫기를 위에도 (2026-12-07 요청: 목록이 길면 맨 밑까지 내려가야 했다) — 머리줄은 스크롤해도 위에 붙어 있다 -->
+    <h3 style="position:sticky;top:0;z-index:5;background:var(--panel);display:flex;align-items:center;gap:6px"><i data-lucide="clipboard-check"></i> 진료지원 <span class="hint" id="supportSum" style="font-weight:400;margin-left:6px"></span><span style="flex:1"></span><button class="btn primary sm" onclick="closeSupport()">닫기</button></h3>
     <div class="body">
       <div style="display:flex;align-items:center;gap:7px;margin-bottom:10px;max-width:260px;border:1px solid var(--line);border-radius:8px;padding:6px 10px;background:var(--panel)">
         <i data-lucide="search"></i><input id="supportSearch" placeholder="이름·차트번호 검색" oninput="renderSupport()" style="border:0;outline:0;background:transparent;color:var(--text);font-size:13px;width:100%;padding:0">
