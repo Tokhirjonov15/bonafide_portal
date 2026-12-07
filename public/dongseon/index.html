@@ -10208,7 +10208,7 @@ function cardEl(p,colRoom){
     ${xrayRxHtml(p,_cur)}
     ${p.memoToday?`<div class="memo-today" title="접수메모(당일)"><i data-lucide="sticky-note"></i> ${esc(p.memoToday)}</div>`:''}
     ${p.silbi?`<div class="silbi-tag" title="실비보험 가입 환자"><i data-lucide="shield-check"></i> 실비보험${p.silbiLimit>0?` · 한도 ${won(p.silbiLimit)}원`:''}</div>`:''}
-    ${jaboTagHtml(p)}${gdTagHtml(p)}
+    ${jaboTagHtml(p)}${gdTagHtml(p)}${recKwCardHtml(p)}
     <div class="route"><span class="label fold-head" onclick="event.stopPropagation();toggleCardRoute('${p.id}')" title="동선 펼치기/접기"><span class="cchev${CARD_OPEN_ROUTE[p.id]?' open':''}">▶</span>동선 (${p.step+1}/${p.route.length})${dwell}</span>${CARD_OPEN_ROUTE[p.id]?steps+routeTimelineHtml(p):''}</div>
     ${''/* 비트 처방내역 요약은 카드에서 빼고 환자 정보 창의 '처방내역' 표에서만 본다 (2026-09-23) */}
     ${TREAT_COUNT_ROOMS.includes(_cur)?(()=>{const sv=schedVisitNo(p,_cur);return sv?`<div class="treat-count" title="4층 비급여 예약표의 방문수 (${esc(sv.label)}) — 예약표에서 고치면 여기도 바뀝니다"><i data-lucide="zap"></i> ${esc(_cur)} <b>${sv.n}회차</b></div>`
@@ -13537,9 +13537,21 @@ function recDayCls(n){return /^[13]$/.test(String(n||''))?' rt-new':'';}
 let REC_SUM_BUSY=false;
 /* 오늘 녹음(recText) — 처음 한 번 받고 그 뒤 바뀐 문서만(실시간). 날짜가 바뀌면 새로 구독. 첫 자료 전에는 null */
 let REC_TODAY={day:'',unsub:null,docs:null};
+/* 녹음 키워드 (2026-12-07 요청: 받아쓴 글에 위생·교육·스트레칭이 나오면 녹음 위쪽에 표시 + 그 환자 보드 카드에도). 오늘 녹음만 카드에 */
+const REC_KW=['위생','교육','스트레칭'];
+function recKwOf(text){const t=String(text||'');return REC_KW.filter(w=>t.includes(w));}
+let REC_KW_IDX={key:'',pid:{},mrn:{}};
+function recKwRebuild(){const L=REC_TODAY.docs?[...REC_TODAY.docs.values()]:[];const pid={},mrn={};
+  L.forEach(r=>{if(!r||r.src==='audio')return;const k=recKwOf(r.text);if(!k.length)return;const add=(o,id)=>{if(!id)return;o[id]=o[id]||new Set();k.forEach(w=>o[id].add(w));};add(pid,r.pid);add(mrn,normMrn(r.mrn));});
+  const key=JSON.stringify([Object.entries(pid).map(([a,b])=>[a,[...b].sort()]),Object.entries(mrn).map(([a,b])=>[a,[...b].sort()])]);
+  if(key===REC_KW_IDX.key)return;REC_KW_IDX={key,pid,mrn};try{renderThrottled();}catch(e){}}
+function recKwCardHtml(p){if(!p)return '';const S=new Set([...(REC_KW_IDX.pid[p.id]||[]),...(REC_KW_IDX.mrn[normMrn(p.mrn)]||[])]);if(!S.size)return '';
+  return REC_KW.filter(w=>S.has(w)).map(w=>`<div class="rkw-tag" title="오늘 진료 녹음에서 '${esc(w)}' 이(가) 나왔습니다 — 환자 정보 창의 진료 녹음에서 확인">${esc(w)}</div>`).join('');}
+/* 직원 보드 PC 는 오늘 녹음을 늘 구독한다(카드 키워드). 초진 요약과 같은 구독 하나를 같이 쓴다 */
+setInterval(()=>{try{if(IS_PHONE||!currentUser||typeof BIT_SUB_ROLE==='undefined'||BIT_SUB_ROLE!=='staff'||!(cloud.active&&cloud.ref&&cloud.db))return;recTodayList(localYMD(new Date()));recKwRebuild();}catch(e){}},20000);
 function recTodayList(today){
   if(REC_TODAY.day!==today){try{if(REC_TODAY.unsub)REC_TODAY.unsub();}catch(e){}REC_TODAY={day:today,unsub:null,docs:null};
-    REC_TODAY.unsub=cloud.ref.collection('recText').where('date','==',today).onSnapshot(s=>{const m=new Map();s.docs.forEach(d=>m.set(d.id,d.data()||{}));REC_TODAY.docs=m;},
+    REC_TODAY.unsub=cloud.ref.collection('recText').where('date','==',today).onSnapshot(s=>{const m=new Map();s.docs.forEach(d=>m.set(d.id,d.data()||{}));REC_TODAY.docs=m;try{recKwRebuild();}catch(e){}},
       e=>{console.warn('recText today',e);try{if(REC_TODAY.unsub)REC_TODAY.unsub();}catch(_){}REC_TODAY={day:'',unsub:null,docs:null};});}
   return REC_TODAY.docs?[...REC_TODAY.docs.values()]:null;}
 async function recSumTick(){if(REC_SUM_BUSY||IS_PHONE||!currentUser||typeof BIT_SUB_ROLE==='undefined'||BIT_SUB_ROLE!=='staff'||!(cloud.active&&cloud.ref&&cloud.db))return;
@@ -13671,9 +13683,10 @@ function recItemHtml(G,dl){const first=G[0][0];const au=G.find(([r])=>r.src==='a
   const one=([r,i])=>`<div class="rt-txh"><span class="rt-src rt-${esc(r.src||'local')}" title="${esc(r.sttLog?'받아쓰기 기록: '+r.sttLog:'')}">${esc(REC_SRC_L[r.src||'local']||r.src)}</span>${r.lvl?` <span class="hint" title="녹음된 소리 크기(진료실 PC 녹음 프로그램이 잼) — 작으면 키워서 받아쓴다">🎤 ${esc(r.lvl)}</span>`:''}${r.lvlPeak!=null&&Number(r.lvlPeak)<10?' <b style="color:#dc2626">⚠ 마이크 소리가 아주 작게 녹음됨</b>':''}
       <button type="button" class="btn sm" onclick="recTextCopyEl(this)"><i data-lucide="copy"></i> 복사</button></div><div class="rt-text">${esc(r.text||'(내용 없음)')}</div>`;
   const main=tx.length?one(tx[0]):'',rest=tx.slice(1).map(one).join('');
+  const kw=[...new Set(tx.flatMap(([r])=>recKwOf(r.text)))];const kwHtml=kw.length?`<div class="rt-kw">${REC_KW.filter(w=>kw.includes(w)).map(w=>`<span class="rkw-tag">${esc(w)}</span>`).join('')}</div>`:'';   // 녹음 키워드 (2026-12-07)
   let del='';if(canRecDelete()){const gid=String(first.mrn||'').trim()+'§'+recKeyOf(first);REC_GRP[gid]=G.map(([r])=>r);
     del=`<button type="button" class="btn sm rt-del" title="이 녹음 삭제 (소리·받아쓴 글 모두 — 원장님 통화 등이 들어간 경우)" onclick="recDelete(this.dataset.g)" data-g="${esc(gid)}"><i data-lucide="trash-2"></i> 삭제</button>`;}   // 녹음 삭제 (2026-11-15)
-  return `<div class="rt-item"><div class="rt-head"><b>${esc(t)}</b> · ${esc(first.room||'')}${au?'':(G.some(([r])=>String(r.by||'').startsWith('녹음('))?' <span class="hint">(소리 파일은 진료실 PC 외장하드에)</span>':' <span class="hint">(소리 없음 — 글만)</span>')}${del}</div>${player}
+  return `<div class="rt-item"><div class="rt-head"><b>${esc(t)}</b> · ${esc(first.room||'')}${au?'':(G.some(([r])=>String(r.by||'').startsWith('녹음('))?' <span class="hint">(소리 파일은 진료실 PC 외장하드에)</span>':' <span class="hint">(소리 없음 — 글만)</span>')}${del}</div>${kwHtml}${player}
     ${main}${rest?`<details class="rt-txt"><summary>다른 받아쓰기 ${tx.length-1}개 (${esc(tx.slice(1).map(([r])=>REC_SRC_L[r.src||'local']||r.src).join('·'))})</summary>${rest}</details>`:''}</div>`;}
 const REC_AUDIO_URL={};
 /* 소리 주소: 병원 서버(asrv)는 로그인 토큰으로 받아 blob 주소로(photoUrl), 예전 것은 Firebase 주소 (2026-11-27) */
@@ -16387,6 +16400,7 @@ boot();
   .ins-tag{font-size:11.5px;font-weight:700;color:var(--t-amber);background:var(--amber-bg);border-radius:6px;padding:3px 9px;margin:4px 12px 2px;display:inline-block}
   .ins-tag svg.lucide{width:11px;height:11px;vertical-align:-1px}
   /* 실비보험 표시 */
+  .rkw-tag{font-size:11.5px;font-weight:800;color:#6d28d9;background:#ede9fe;border:1px solid #c4b5fd;border-radius:6px;padding:2px 9px;margin:4px 0 2px 6px;display:inline-block}.rt-kw{margin:4px 0 2px}.rt-kw .rkw-tag{margin:0 6px 0 0;font-size:12.5px}   /* 녹음 키워드 (2026-12-07) */
   .silbi-tag{font-size:11.5px;font-weight:700;color:var(--t-green);background:var(--green-bg);border-radius:6px;padding:3px 9px;margin:4px 12px 2px;display:inline-block}
   .silbi-tag svg.lucide{width:11px;height:11px;vertical-align:-1px}
   .jabo-sum{margin:6px 0 4px;padding:8px 12px;border-radius:8px;font-size:13px;font-weight:700;color:var(--t-amber);background:var(--amber-bg);line-height:1.5}
