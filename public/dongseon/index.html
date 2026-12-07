@@ -5593,10 +5593,16 @@ function renderAccount(){
       <div class="sect-t" style="margin-bottom:6px"><i data-lucide="smartphone"></i> 모바일 푸시 알림 <span class="hint" style="font-weight:400">(이 기기에만 적용)</span></div>
       <div id="pushBox"></div>
     </div>
-    <div class="acc-sect" style="display:none"><!-- 도착 시 라벨 인쇄: 준비 지시·라벨 프린터 미사용 — 숨김(2026-09). 필요 시 display 제거 -->
+    <div class="acc-sect"><!-- 도착 시 라벨 인쇄: 2026-09 숨김 → 2026-12-07 다시 씀(C-Arm·Sono 스티커 라벨: 차트번호·이름·생년월일) -->
       <div class="sect-t" style="margin-bottom:6px"><i data-lucide="printer"></i> 도착 시 라벨 인쇄 <span class="hint" style="font-weight:400">(이 컴퓨터에만 적용)</span></div>
       <p class="hint" style="margin-bottom:8px">선택한 방에 환자가 <b>도착하면 이 컴퓨터에서 라벨이 자동 인쇄</b>됩니다. 방마다 라벨 프린터가 있는 컴퓨터에서, 그 방을 선택하세요.</p>
       <div id="printRoomsList" style="display:flex;flex-wrap:wrap;gap:8px"></div>
+      <p class="hint" style="margin-top:6px">C-Arm · Sono 는 둘 다 거쳐도 카드 하나에 <b>라벨 한 장</b>만 나옵니다.</p>
+      <div style="margin-top:8px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:13px">
+        <b>라벨 크기</b> 가로 <input id="lblW" type="number" min="20" max="120" style="width:64px" value="${LABEL_SIZE.w}"> mm × 세로 <input id="lblH" type="number" min="10" max="100" style="width:64px" value="${LABEL_SIZE.h}"> mm
+        <button class="btn sm" onclick="setLabelSize(document.getElementById('lblW').value,document.getElementById('lblH').value)">저장</button>
+        <button class="btn sm" onclick="testStickerPrint()">테스트 인쇄</button>
+      </div>
       <div style="margin-top:10px;padding:10px 12px;border:1px solid var(--line);border-radius:8px">
         <div style="font-weight:700;font-size:13px;margin-bottom:6px"><i data-lucide="zap"></i> 인쇄창 없이 완전 자동으로 나오게 하기 (라벨 프린터 PC)</div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
@@ -5621,6 +5627,11 @@ function renderAccount(){
           • 프린터 드라이버 설치 후 <b>기본 프린터</b>로 지정, 용지 크기는 <b>80mm(기본값)</b> 그대로 두면 됩니다. 라벨은 인쇄폭 72mm에 맞춰 자동 배치됩니다.<br>
           • 출력물이 좌우로 잘리면 드라이버 속성에서 용지가 58mm로 잡혀있지 않은지 확인하세요(80mm이어야 함).<br>
           • 인쇄 후 오토커터가 자동으로 잘라줍니다. 레이아웃 조정이 필요하면 관리자에게 문의하세요.
+        <b>③ 라벨 프린터·용지</b><br>
+          • 라벨 프린터 드라이버를 설치하고 <b>기본 프린터</b>로 지정하세요.<br>
+          • 드라이버 속성의 용지 크기를 <b>실제 라벨 크기</b>로 맞추고, 위 <b>라벨 크기</b>에도 같은 숫자를 적어 저장하세요.<br>
+          • [테스트 인쇄]로 '테스트 환자' 라벨을 뽑아 글자가 잘리지 않는지 확인하세요. 라벨이 두 장에 걸쳐 나오면 세로 크기를 1~2mm 줄여 보세요.<br>
+          • 라벨에는 차트번호 · 이름 · 생년월일이 나옵니다.
         </div>
       </details>
     </div>
@@ -5992,6 +6003,10 @@ async function runSelfTest(){
     ok('도착인쇄 신규 도착만 인쇄', prints.length===1&&prints[0]==='신규@주사실');
     checkArrivalPrints();
     ok('도착인쇄 중복 호출 시 재인쇄 안 함', prints.length===1);
+    PRINT_ROOMS=['C-Arm','Sono'];data.push({id:'c',name:'주사',route:['비용 상담','C-Arm','Sono'],step:1,enteredAt:'t3'});checkArrivalPrints();
+    data[data.length-1].step=2;data[data.length-1].enteredAt='t4';checkArrivalPrints();
+    ok('라벨: C-Arm → Sono 둘 다 거쳐도 한 장', prints.length===2&&prints[1]==='주사@C-Arm');
+    {const sh=stickerHTML({name:'홍길동',mrn:'30314',birth:'1976-11-16'});ok('스티커 라벨: 차트번호·이름·생년월일 + 용지 크기', sh.includes('30314')&&sh.includes('홍길동')&&sh.includes('1976-11-16')&&/@page\{size:\d+mm \d+mm/.test(sh));}
     // 감사 로그: 함수 존재 + 오프라인 안전(예외/쓰기 없음)
     const _ca=cloud.active;cloud.active=false;let _at=false;try{audit('자체점검','x');}catch(e){_at=true;}cloud.active=_ca;
     ok('audit() 오프라인 안전(예외 없음)', typeof audit==='function'&&typeof openAuditLog==='function'&&!_at);
@@ -11527,6 +11542,27 @@ function labelHTML(p,room){
     <script>window.onload=function(){try{window.focus();window.print();}catch(e){}};<\/script>
   </body></html>`;
 }
+/* 스티커 라벨 (2026-12-07 요청: C-Arm·Sono 로 카드가 옮겨지면 라벨 프린터로 차트번호·이름·생년월일) — 크기는 이 기기 설정(mm) */
+let LABEL_SIZE=(()=>{try{const a=JSON.parse(localStorage.getItem('patientBoard_labelSize'));if(a&&a.w>=20&&a.h>=10)return {w:+a.w,h:+a.h};}catch(e){}return {w:50,h:30};})();
+function setLabelSize(w,h){w=Math.round(+w);h=Math.round(+h);if(!(w>=20&&w<=120&&h>=10&&h<=100)){toast('라벨 크기는 가로 20~120mm, 세로 10~100mm 로 적어 주세요');return;}
+  LABEL_SIZE={w,h};try{localStorage.setItem('patientBoard_labelSize',JSON.stringify(LABEL_SIZE));}catch(e){}toast(`라벨 크기 ${w}×${h}mm 저장`);}
+function stickerHTML(p){const {w,h}=LABEL_SIZE;const nl=Math.max(3,[...String(p.name||'')].length);   // 긴 이름(외국인 등)은 글자를 줄여 한 줄에
+  const big=Math.min(h*0.3,(w-4)/nl*0.95),sm=Math.min(h*0.19,w/9);
+  return `<!doctype html><html><head><meta charset="utf-8"><style>
+    @page{size:${w}mm ${h}mm;margin:0}
+    *{margin:0;padding:0;box-sizing:border-box}
+    html,body{width:${w}mm;height:${h}mm;overflow:hidden}
+    body{font-family:'Malgun Gothic','Apple SD Gothic Neo','Noto Sans KR',sans-serif;color:#000;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:${(h*0.03).toFixed(1)}mm;padding:1.5mm 2mm;text-align:center}
+    .mrn{font-size:${sm.toFixed(1)}mm;font-weight:800}
+    .nm{font-size:${big.toFixed(1)}mm;font-weight:800;line-height:1.1;white-space:nowrap}
+    .bd{font-size:${sm.toFixed(1)}mm;font-weight:700}
+  </style></head><body>
+    <div class="mrn">${esc(p.mrn||'')}</div>
+    <div class="nm">${esc(p.name||'')}</div>
+    <div class="bd">${esc(p.birth||'')}</div>
+    <script>window.onload=function(){try{window.focus();window.print();}catch(e){}};<\/script>
+  </body></html>`;}
+function testStickerPrint(){printLabel({name:'테스트 환자',mrn:'00000',birth:'1990-01-01'},'');}
 function printLabel(p,room){
   if(!p)return;
   try{
@@ -11536,7 +11572,7 @@ function printLabel(p,room){
     document.body.appendChild(ifr);
     const cw=ifr.contentWindow;
     cw.onafterprint=function(){setTimeout(()=>{if(ifr.parentNode)ifr.remove();},300);};
-    const d=cw.document;d.open();d.write(labelHTML(p,room));d.close();
+    const d=cw.document;d.open();d.write(stickerHTML(p));d.close();
     setTimeout(()=>{if(ifr.parentNode)ifr.remove();},20000);  // 안전 정리
   }catch(e){console.error('label',e);}
 }
@@ -11691,7 +11727,8 @@ function checkArrivalPrints(){
     if(p.discharged||!p.route||!p.route.length)return;
     const room=curRoom(p);
     if(!PRINT_ROOMS.includes(room))return;
-    const key=p.id+'|'+room+'|'+(p.enteredAt||'');
+    /* C-Arm·Sono·처치실·근전도(같은 공간)는 카드 하나에 한 번만 — 둘 다 거쳐도 라벨 한 장 (2026-12-07 요청) */
+    const key=isProcRoom(room)?p.id+'|proc':p.id+'|'+room+'|'+(p.enteredAt||'');
     if(arrivalPrinted.has(key))return;
     arrivalPrinted.add(key);changed=true;
     if(arrivalSeeded)printLabel(p,room);   // 최초 로드 때는 인쇄하지 않고 기록만(무더기 인쇄 방지)
