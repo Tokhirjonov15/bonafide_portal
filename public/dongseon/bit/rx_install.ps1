@@ -95,7 +95,16 @@ OK "capture bar installed, doctor-check button switched on (rx_approve.on)"
 
 # ---- 4. scheduled task: at logon + every 5 min, highest privileges, this user ----
 $who = [Security.Principal.WindowsIdentity]::GetCurrent().Name
-$arg = "-NoProfile -ExecutionPolicy Bypass -STA -WindowStyle Hidden -File `"$me`""
+# keep the PC name / room the bar was installed with (-Pc / -Room, e.g. clinic room 1-1 -> room 1); without them the bar
+# would fall back to the Windows computer name and lose its room (2026-12-07)
+$keep = ''
+$oldT = Get-ScheduledTask -TaskName 'SlipCapture' -ErrorAction SilentlyContinue
+if ($oldT) {
+  $oa = [string]($oldT.Actions | Select-Object -First 1).Arguments
+  foreach ($p in 'Pc', 'Room') { $m = [regex]::Match($oa, "-$p\s+`"([^`"]+)`""); if ($m.Success) { $keep += " -$p `"$($m.Groups[1].Value)`"" } }
+}
+if ($keep) { OK "keeping the bar's settings:$keep" } else { INFO "the bar had no -Pc / -Room settings (it will use the Windows computer name)" }
+$arg = "-NoProfile -ExecutionPolicy Bypass -STA -WindowStyle Hidden -File `"$me`"$keep"
 try {
   $act = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $arg
   $t1 = New-ScheduledTaskTrigger -AtLogOn -User $who

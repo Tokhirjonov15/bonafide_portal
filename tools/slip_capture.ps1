@@ -30,14 +30,14 @@
 param([string]$Pc = $env:COMPUTERNAME,
       [string]$Room = '')   # 동선관리 방 이름(예: 진료실1). 비우면 PC 이름이 '진료실…'일 때 그 이름
 $ErrorActionPreference = 'Continue'
-$CapVer = 'c1.8'   # c1.8: [숨기기] — 바를 작은 [캡처 ▼] 표시로 줄인다, 이 PC 만 (2026-11-27). c1.7: 원장님 알림은 사진 없이 글 + [확인] 만 (2026-11-25). c1.6: 원장님 [확인] 뒤 간호 PC 의 바가 비트 [저장]을 스스로 누른다(확인 3가지 뒤, 2026-11-25). c1.5: 원장님 쪽은 바 아래 작은 미리보기 → 누르면 크게 + [확인]. 바가 있는 PC 는 모두 알림을 받는다 (2026-11-25). c1.4: 원장님 PC 알림 창 [확인] (rx_doctor.on 이 있는 PC 만, 2026-11-25). c1.3: [원장님 확인 요청] (rx_approve.on 이 있는 PC 만, 2026-11-25). c1.1: [진료 캡처] (2026-11-17). c1.2: 진료 캡처를 이 PC 의 C:\진료캡처 에도 파일로 저장. 감시 스크립트가 capture.json 의 sha256 과 다르면 이 파일을 바꾼다
+$CapVer = 'c1.9'   # c1.9: 처방 확인 요청을 진료실별로 — 요청에 room, 원장님 바는 자기 진료실 것만. '진료실1-1' 같은 간호·어시 PC 는 방 = 진료실1 (2026-12-07). c1.8: [숨기기] — 바를 작은 [캡처 ▼] 표시로 줄인다, 이 PC 만 (2026-11-27). c1.7: 원장님 알림은 사진 없이 글 + [확인] 만 (2026-11-25). c1.6: 원장님 [확인] 뒤 간호 PC 의 바가 비트 [저장]을 스스로 누른다(확인 3가지 뒤, 2026-11-25). c1.5: 원장님 쪽은 바 아래 작은 미리보기 → 누르면 크게 + [확인]. 바가 있는 PC 는 모두 알림을 받는다 (2026-11-25). c1.4: 원장님 PC 알림 창 [확인] (rx_doctor.on 이 있는 PC 만, 2026-11-25). c1.3: [원장님 확인 요청] (rx_approve.on 이 있는 PC 만, 2026-11-25). c1.1: [진료 캡처] (2026-11-17). c1.2: 진료 캡처를 이 PC 의 C:\진료캡처 에도 파일로 저장. 감시 스크립트가 capture.json 의 sha256 과 다르면 이 파일을 바꾼다
 $ApiKey    ='AIzaSyDBj3z-Qj9DyT1ZgDNps1-Yp9ZBopeWr0w'
 $ProjectId = 'bonafide-dongseon-108e2'
 $Bucket    = 'bonafide-dongseon-108e2.firebasestorage.app'
 $BotEmail  = 'uc8feac453b1a01cc028b072a@bonafide.app'   # 동선관리 계정 'bitbot'
 $MaxSide   = 2400   # 잘라 낸 사진의 긴 변 최대(px) — 엑스레이 세부가 보이도록 넉넉히
 $BoardDoc  = 'patientboard_v3/' + [Uri]::EscapeDataString('반듯한정형외과')   # 동선관리 보드 문서(카드: …/patients)
-if (-not $Room -and $Pc -match '^진료실') { $Room = $Pc }
+if (-not $Room -and $Pc -match '^(진료실\d+)') { $Room = $Matches[1] }   # '진료실1-1'(간호·어시 PC) → 진료실1 (2026-12-07 c1.9)
 $RxOn = Test-Path (Join-Path $PSScriptRoot 'rx_approve.on')   # 처방 확인 요청 단추를 쓰는 PC (간호가 처방을 바꾸는 PC — 설치 때 이 파일을 만든다)
 $RxDocAll = $false   # 시험이 끝나면 $true 로: 바가 있는 모든 PC(진료실)에서 원장님 알림을 켠다. 그 전에는 rx_doctor.on 이 있는 PC 만 (2026-11-25: 전체 시험 전에 원장님 화면에 시험 요청이 뜨지 않게)
 $RxDoc = (Test-Path (Join-Path $PSScriptRoot 'rx_doctor.on')) -or ($RxDocAll -and -not $RxOn)
@@ -442,7 +442,7 @@ function DoRxRequest() {
   $id = 'rq' + (Get-Date).ToString('yyyyMMddHHmmssfff')
   try {
     $up = RxUpload $shot.bytes $id $mrn
-    RxSet $id @{ id = $id; date = (Get-Date).ToString('yyyy-MM-dd'); at = (NowIso); mrn = $mrn; name = $name; pc = $Pc; status = '대기'; path = $up.path; srv = [bool]$up.srv; w = [int]$shot.w; h = [int]$shot.h }
+    RxSet $id @{ id = $id; date = (Get-Date).ToString('yyyy-MM-dd'); at = (NowIso); mrn = $mrn; name = $name; pc = $Pc; room = $Room; status = '대기'; path = $up.path; srv = [bool]$up.srv; w = [int]$shot.w; h = [int]$shot.h }
   } catch { $m = $_.Exception.Message; Log "처방 확인 요청 실패 $mrn : $m"; SetStatus '✖ 보내지 못했습니다 — 다시 눌러 주세요' ([Drawing.Color]::FromArgb(252, 165, 165)) 8
     [Windows.Forms.MessageBox]::Show("원장님께 보내지 못했습니다.`n`n$m`n`n로그: $LogFile", '처방 확인 요청') | Out-Null; return }
   Log "처방 확인 요청 $id $mrn $name $($shot.w)x$($shot.h) $($up.path)"
@@ -487,14 +487,20 @@ function RxResume() {   # 바가 다시 떴을 때: 대기 중이던 요청이 �
 #  창은 입력을 뺏지 않고 뜬다(ShowWithoutActivation) — 원장님이 비트에 글을 쓰는 중에 Enter 가 [확인]으로 들어가지 않게. 늘 위(WS_EX_TOPMOST).
 if ($RxDoc) { Add-Type -ReferencedAssemblies System.Windows.Forms, System.Drawing -TypeDefinition 'public class RxPopForm : System.Windows.Forms.Form { protected override bool ShowWithoutActivation { get { return true; } } protected override System.Windows.Forms.CreateParams CreateParams { get { System.Windows.Forms.CreateParams p = base.CreateParams; p.ExStyle |= 0x8; return p; } } }' }
 $script:RxPend = @(); $script:RxPop = @{}; $script:RxSeen = @{}; $script:RxDocAt = [DateTime]::MinValue
+function RxMyRoom($r) {   # 요청이 이 PC 의 진료실 것인가 (c1.9): 요청의 room(c1.9~) 또는 보낸 PC 이름('진료실1-1' → 진료실1). 이 PC 에 방이 없으면 모두
+  if (-not $Room) { return $true }
+  $rr = [string]$r.room; if (-not $rr -and [string]$r.pc -match '^(진료실\d+)') { $rr = $Matches[1] }
+  return (-not $rr) -or ($rr -eq $Room)
+}
 function RxPending() {   # 오늘의 '대기' 요청 (먼저 온 것부터). 부르는 쪽에서 @( ) 로 감싼다
   $tok = FbToken; $day = (Get-Date).ToString('yyyy-MM-dd')
   $q = @{ structuredQuery = @{ from = @(@{ collectionId = 'rxReq' }); where = @{ fieldFilter = @{ field = @{ fieldPath = 'status' }; op = 'EQUAL'; value = @{ stringValue = '대기' } } } } } | ConvertTo-Json -Depth 10 -Compress
   $r = Invoke-RestMethod -TimeoutSec 6 -Method Post -Uri "https://firestore.googleapis.com/v1/projects/$ProjectId/databases/(default)/documents/${BoardDoc}:runQuery" -Headers @{ Authorization = "Bearer $tok" } -ContentType 'application/json; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes($q))
   $out = @()
   foreach ($row in @($r)) { if (-not $row.document) { continue }; $f = $row.document.fields; if ([string](FsVal $f.date) -ne $day) { continue }
-    $out += [pscustomobject]@{ id = [string](FsVal $f.id); mrn = [string](FsVal $f.mrn); name = [string](FsVal $f.name); pc = [string](FsVal $f.pc); at = [string](FsVal $f.at); path = [string](FsVal $f.path); srv = [bool](FsVal $f.srv) } }
-  return @($out | Where-Object { $_.id } | Sort-Object at)
+    $out += [pscustomobject]@{ id = [string](FsVal $f.id); mrn = [string](FsVal $f.mrn); name = [string](FsVal $f.name); pc = [string](FsVal $f.pc); room = [string](FsVal $f.room); at = [string](FsVal $f.at); path = [string](FsVal $f.path); srv = [bool](FsVal $f.srv) } }
+  # 이 원장님 진료실의 요청만 (c1.9, 2026-12-07 — 진료실1~3 모두 쓰면 다른 방 요청이 뜨지 않게)
+  return @($out | Where-Object { $_.id -and (RxMyRoom $_) } | Sort-Object at)
 }
 function RxApprove($r) {   # '대기'일 때만 '승인'으로 (읽은 뒤 바뀌었으면 실패 — updateTime 조건)
   $tok = FbToken; $H = @{ Authorization = "Bearer $tok" }

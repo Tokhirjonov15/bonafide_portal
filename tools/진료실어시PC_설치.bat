@@ -1,6 +1,6 @@
 @echo off
 REM 2026-12-07: second PC in a clinic room (assistant seat). Same as the clinic room PC install, but
-REM   PC name = clinic room N + "-assistant" in Korean (so its Bit status does not overwrite the doctor PC's),
+REM   PC name = clinic room N + "-1" (the clinic's name for the nurse/assistant PC; its Bit status must not overwrite the doctor PC's),
 REM   capture bar room = clinic room N (patient comes from Bit, else the room's in-progress card).
 REM guard: the scripts must be next to this file (run it from the USB bitplus folder, do not copy only the .bat)
 if not exist "%~dp0bitplus_install.ps1" (echo. & echo  [STOP] bitplus_install.ps1 is not in this folder: %~dp0 & echo  Open the USB drive - bitplus folder and double-click this file there. & echo. & pause & exit /b 1)
@@ -20,10 +20,10 @@ echo    Y = yes
 set NN=-NoNote
 set /p RX=N or Y:
 if /i "%RX%"=="Y" set NN=
-REM Korean letters as char codes (cmd would break them): clinic room = C9C4 B8CC C2E4, assistant = C5B4 C2DC
-powershell -NoProfile -ExecutionPolicy Bypass -Command "& '%~dp0bitplus_install.ps1' -Pc ([string][char]0xC9C4+[char]0xB8CC+[char]0xC2E4+'%N%-'+[char]0xC5B4+[char]0xC2DC) %NN%"
+REM Korean letters as char codes (cmd would break them): clinic room = C9C4 B8CC C2E4
+powershell -NoProfile -ExecutionPolicy Bypass -Command "& '%~dp0bitplus_install.ps1' -Pc ([string][char]0xC9C4+[char]0xB8CC+[char]0xC2E4+'%N%-1') %NN%"
 echo.
 echo  ---- capture bar ----
-powershell -NoProfile -ExecutionPolicy Bypass -Command "& '%~dp0slip_capture_install.ps1' -Pc ([string][char]0xC9C4+[char]0xB8CC+[char]0xC2E4+'%N%-'+[char]0xC5B4+[char]0xC2DC) -Room ([string][char]0xC9C4+[char]0xB8CC+[char]0xC2E4+'%N%')"
+powershell -NoProfile -ExecutionPolicy Bypass -Command "& '%~dp0slip_capture_install.ps1' -Pc ([string][char]0xC9C4+[char]0xB8CC+[char]0xC2E4+'%N%-1') -Room ([string][char]0xC9C4+[char]0xB8CC+[char]0xC2E4+'%N%')"
 echo.
 pause
