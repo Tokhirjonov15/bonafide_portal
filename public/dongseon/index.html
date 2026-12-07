@@ -919,6 +919,10 @@ html[data-theme="light"] .queue-info{background:var(--amber-bg);border-color:rgb
   .rv-rm{border:1px solid var(--line);background:var(--panel);color:var(--text);border-radius:999px;padding:4px 12px;font-size:13px;font-weight:700;cursor:pointer}
   .rv-rm b{color:var(--muted);font-weight:800;margin-left:2px}.rv-rm.on{border-color:var(--blue);background:var(--blue-bg);color:var(--blue)}.rv-rm.on b{color:var(--blue)}
   .rv-print{margin-left:auto}
+  .card-ins{display:inline-block;font-size:11px;font-weight:800;color:#0f766e;background:rgba(13,148,136,.12);border-radius:6px;padding:0 6px;line-height:17px;margin-right:2px;vertical-align:1px}
+  .card-ins.ins-자보,.card-ins.ins-산재{color:#b45309;background:rgba(217,119,6,.14)}
+  .card-ins.ins-보호{color:#7c3aed;background:rgba(124,58,237,.12)}
+  .card-ins.ins-일반{color:#475569;background:rgba(100,116,139,.14)}
   .ins-twin{display:inline-block;font-size:11px;font-weight:800;color:#b45309;background:rgba(217,119,6,.14);border-radius:6px;padding:0 6px;line-height:18px;vertical-align:2px}
   .slip-printed.none{color:var(--muted);background:var(--panel2);border-color:var(--line)}
   .slip-printed{display:inline-block;font-size:11px;font-weight:800;color:#047857;background:rgba(16,185,129,.14);border:1px solid rgba(16,185,129,.45);border-radius:6px;padding:0 6px;line-height:17px;white-space:nowrap}
@@ -3824,6 +3828,9 @@ async function bitCleanupOld(){
    그래서 차트번호가 같아도 '보험이 다른 접수'는 따로 카드를 만든다. 보험이 같거나 한쪽이 비어 있으면 지금처럼 같은 카드(과·담당의 바꿔 재접수 등).
    접수 문서 → 카드 찾기는 모두 bitCardFor 한 곳에서: ① 문서에 적힌 카드 id ② 접수번호 ③ 같은 차트번호 + 보험이 맞는 카드 */
 function bitInsOf(x){return String((x&&((x.bit&&x.bit.ins)||x.ins))||'').trim();}
+/* 카드에 보일 보험유형: 접수 때 읽은 보험 → 처방 문서의 보험(insNm) → 오늘 비트 접수 목록 */
+function cardInsOf(p){let v=bitInsOf(p);if(v)return v;try{const r=bitRxFor(p);if(r&&r.insNm)return String(r.insNm).trim();}catch(e){}
+  const m=normMrn(p&&p.mrn);const r=m&&(BIT_INTAKE||[]).find(x=>normMrn(x.mrn)===m&&x.ins);return r?String(r.ins).trim():'';}
 /* ═ 자보 급여 도수 (2026-11-02) — JABO = bitRx/_jabo(오늘). 조건: 자보 첫 내원부터 14일 이상 + 그 전 내원에서 기본물리치료 4일 이상 ═ */
 var JABO=null;
 function jaboOf(p){if(!JABO||!p)return null;const k=normMrn(p.mrn).replace(/^0+/,'');if(!k)return null;
@@ -10181,7 +10188,8 @@ function cardEl(p,colRoom){
         return nu?`<span class="card-doc card-doc-top">${nu}</span>`:ra?`<span class="card-doc card-doc-top">${ra}</span>`:'';})()}
       ${(function(){const t=lobbyWaitLabel(p);return `<span class="lobby-wait${t.lv>1?' lv2':''}" style="${t.text?'':'display:none'}">${esc(t.text)}</span>`;})()}
     </div>
-    ${(p.mrn||birth)?`<div class="card-sub">${esc(p.mrn||"")}${p.mrn&&birth?' · ':''}${birth}</div>`:''}
+    ${(function(){const ins=(mrnTwins(p)&&bitInsOf(p))?'':cardInsOf(p);   /* 보험유형 (2026-12-07 요청: 성함 밑에) — 같은 환자 두 접수면 이름 옆 표시로 충분 */
+      return (p.mrn||birth||ins)?`<div class="card-sub">${ins?`<span class="card-ins ins-${esc(insNorm(ins))}" title="보험유형 (비트)">${esc(ins)}</span> `:''}${esc(p.mrn||"")}${p.mrn&&birth?' · ':''}${birth}</div>`:'';})()}
     ${p.out?`<div class="out-banner"><i data-lucide="footprints"></i> 외출 중 — 복귀 시 대기 재개 (시간 정지)</div>`:''}
     ${(!p.parking&&parkingDue(p))?`<div class="park-banner"><span class="park-ic"><i data-lucide="square-parking"></i></span><span class="park-tx"><span class="park-t">주차권 안내</span><span class="park-s">접수 후 ${parkingThresholdText()} 경과</span></span><button class="park-btn" title="주차권 발행 사이트를 새 창으로 엽니다" onclick="event.stopPropagation();openParkingSite('${p.id}')">지급</button></div>`:''}
     ${(p.parking&&p.parking.pending)?`<div class="park-ask"><span class="park-ic"><i data-lucide="square-parking"></i></span><span class="park-tx"><span class="park-t">지급완료?</span><span class="park-s">주차 사이트에서 발행하셨나요</span></span><button class="park-yes" title="발행함 — 지급완료로 표시" onclick="event.stopPropagation();parkingAnswer('${p.id}',true)">O</button><button class="park-no" title="아직 — 안내 상태로 되돌리기" onclick="event.stopPropagation();parkingAnswer('${p.id}',false)">X</button></div>`:''}
@@ -15748,7 +15756,8 @@ function cdDetailHtml(r){const p=r.p,mrn=String(p.mrn||'').trim();const sv=mrn?c
     if(amt||p.mrn)sumh=`<div class="cd-sum">${amt}${p.mrn?`<button type="button" class="btn sm cd-sign2" onclick="openConsent('${esc(p.id)}')">✍ 동의서 작성</button>`:''}</div>`;}
   const rxs=`<div class="cd-sect"><div class="cd-h"><i data-lucide="pill"></i> 처방내역 전체 <span class="hint">비트 · ${rx&&rx.items?rx.items.length:0}건 · 동의서 대상(시술·처치·비급여)은 노란 줄</span></div>${sumh}${rxh}</div>`;
   /* 2026-10-28 요청: 동의서 화면 머리에 차트번호는 보이지 않게 (환자분이 보는 화면) */
-  return `<div class="cd-who"><b>${esc(p.name||'')}</b> <span class="hint">${p.birth?esc(p.birth):''}${age(p.birth)?' · '+esc(age(p.birth)):''}${p.sex?' · '+esc(p.sex):''} · ${esc(curRoom(p)||'')}</span></div>${cons}${chart}${rxs}`;}
+  return `<div class="cd-who"><b>${esc(p.name||'')}</b> <span class="hint">${p.birth?esc(p.birth):''}${age(p.birth)?' · '+esc(age(p.birth)):''}${p.sex?' · '+esc(p.sex):''} · ${esc(curRoom(p)||'')}</span>${(()=>{const ins=cardInsOf(p);   /* 보험유형 — 성함 밑 (2026-12-07 요청, 카드와 같은 표시) */
+    return ins?`<div style="margin-top:4px"><span class="card-ins ins-${esc(insNorm(ins))}" title="보험유형 (비트)">${esc(ins)}</span></div>`:'';})()}</div>${cons}${chart}${rxs}`;}
 
 /* ───── 진료지원 창 (2026-10-05 요청) ─────
    오늘 처방 D/C(p.rxDc) 와 오늘 새로 쓴 차팅(p.chartAt — markChartWritten) 을 환자별로 모아 최근 것부터. 직원 모두.
