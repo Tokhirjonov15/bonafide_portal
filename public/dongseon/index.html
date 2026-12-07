@@ -1288,6 +1288,7 @@ html[data-theme="light"] .queue-info{background:var(--amber-bg);border-color:rgb
   .toast .tt{font-weight:700}
   .toast .ts{font-size:12px;color:var(--muted)}
   .toast button{margin-left:auto;border:0;background:transparent;color:var(--sub);font-size:18px;cursor:pointer}
+  .toast.ban-toast{border:2px solid #ea580c;border-left-width:6px;box-shadow:0 10px 30px rgba(234,88,12,.35)}.toast .ban-ok{margin-left:12px;background:#ea580c;color:#fff;font-size:13px;font-weight:800;padding:6px 14px;border-radius:8px}.toast .ban-ok+button{margin-left:4px}   /* 차팅 금지어 — 눌러야 닫힘 (2026-12-07) */
   @keyframes pop{from{transform:translateY(-8px);opacity:0}to{transform:translateY(0);opacity:1}}
 
   /* ── 로그인 ── */
@@ -4746,6 +4747,14 @@ function chartBanHits(n){const t=[n&&n.chart,n&&n.emrChart].map(x=>String(x||'')
    그동안 온 것은 '본 것'으로 두지 않고 보드로 돌아오면(15초 안에) 띄운다 — 30분 안의 차팅만 */
 function chartBanQuiet(){const b=document.body.classList;return waitPopHidden()||b.contains('docs-kiosk')||b.contains('nurse-open')||(typeof waitOpen!=='undefined'&&waitOpen);}
 setInterval(()=>{try{chartBanCheck();}catch(e){}},15000);
+/* 2026-12-07 요청: 금지어 알람은 저절로 사라지지 않고 직원이 [확인] 이나 × 를 눌러야 닫힌다 (다른 알림은 7초 뒤 사라짐). 누가 확인했는지 기록 */
+function chartBanToast(who,sub){const box=document.getElementById("toasts");if(!box)return;
+  const t=document.createElement("div");t.className="toast warn ban-toast";
+  t.innerHTML=`<span class="ic">${notifyIconHtml('triangle-alert')}</span><div><div class="tt">차팅 금지어 발견</div><div class="ts">${sub}</div></div><button type="button" class="ban-ok">확인</button><button type="button" title="닫기">×</button>`;
+  const close=()=>{t.remove();try{audit('차팅 금지어 확인',who);}catch(e){}};t.querySelectorAll('button').forEach(b=>b.onclick=close);
+  box.appendChild(t);if(window.lucide)try{lucide.createIcons();}catch(e){}
+  try{beep();}catch(e){}
+  if("Notification"in window&&Notification.permission==="granted")try{new Notification('차팅 금지어 발견',{body:String(sub).replace(/<[^>]*>/g,""),requireInteraction:true});}catch(e){}}
 function chartBanCheck(){if(!currentUser||bitClientRole()!=='staff')return;if(chartBanQuiet())return;
   const day=localYMD(new Date()),K='chartBanSeen:'+day;let seen={};try{seen=JSON.parse(localStorage.getItem(K)||'{}')||{};}catch(e){}
   let dirty=false;const now=Date.now();
@@ -4756,7 +4765,7 @@ function chartBanCheck(){if(!currentUser||bitClientRole()!=='staff')return;if(ch
     const m=String(n.mrn||'').trim();const p=(typeof data!=='undefined'&&data||[]).find(x=>x&&m&&String(x.mrn||'').trim()===m)||null;
     const ocm=String((p&&p.bit&&p.bit.ocmNum)||'').replace(/[^\d]/g,'');const name=(p&&p.name)||n.name||n.shotName||'';
     const txt=[n.chart,n.emrChart].map(x=>String(x||'').trim()).filter(Boolean).join(' / ');const i=txt.indexOf(fresh[0]);const ctx=i<0?'':txt.slice(Math.max(0,i-12),i+fresh[0].length+12).replace(/\s+/g,' ').trim();
-    notify('triangle-alert','차팅 금지어 발견',`${ocm?'<b>'+esc(ocm)+'번</b> ':''}<b>${esc(name||('차트번호 '+m))}님</b> — ${fresh.map(w=>'"'+esc(w)+'"').join(' ')}${n.pc?' · '+esc(n.pc):''}${ctx?'<br><span style="opacity:.8">…'+esc(ctx)+'…</span>':''}`);
+    chartBanToast((ocm?ocm+'번 ':'')+(name||m)+' · '+fresh.join(','),`${ocm?'<b>'+esc(ocm)+'번</b> ':''}<b>${esc(name||('차트번호 '+m))}님</b> — ${fresh.map(w=>'"'+esc(w)+'"').join(' ')}${n.pc?' · '+esc(n.pc):''}${ctx?'<br><span style="opacity:.8">…'+esc(ctx)+'…</span>':''}`);
     try{audit('차팅 금지어 발견',(ocm?ocm+'번 ':'')+(name||m)+' · '+fresh.join(',')+(n.pc?' · '+n.pc:''));}catch(e){}});
   if(dirty)try{localStorage.setItem(K,JSON.stringify(seen));}catch(e){}}
 function onBitNotes(){try{chartBanCheck();}catch(e){console.warn(e);}try{if(currentUser){if(bitApplyLookups())bitBackfillMrn();bitBackfillMemo();}}catch(e){console.warn(e);}try{renderSlipScreen();}catch(e){}try{if(currentUser)renderThrottled();}catch(e){}   // 진료실 처방 문서가 바뀔 때마다 바로 다시 그리던 것을 묶어서 (2026-10-28 렉)
