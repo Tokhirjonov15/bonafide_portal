@@ -170,7 +170,7 @@ export async function nurseApi(request, env, url, email) {
     const id = Number(b.id) || 0;
     if (id) { const v = await env.DB.prepare(`SELECT id FROM nurse_ver WHERE id=?`).bind(id).first(); if (!v) return j({ error: "그 판이 없습니다." }, 404); }
     await env.DB.prepare(`INSERT OR REPLACE INTO nurse_meta (k, v) VALUES ('cur', ?)`).bind(String(id)).run();
-    await env.DB.prepare(`INSERT INTO nurse_meta (k, v) VALUES ('log:' || ?, ?)`).bind(new Date().toISOString(), email + " → " + id).run();
+    await env.DB.prepare(`INSERT INTO nurse_meta (k, v) VALUES ('log:' || ?, ?)`).bind(new Date().toISOString() + ':' + Math.random().toString(36).slice(2, 8), email + " → " + id).run();
     curCache = { at: 0, id: 0, manifest: null };
     return j({ ok: true, cur: id });
   }
