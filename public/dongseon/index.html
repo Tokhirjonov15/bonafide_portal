@@ -17434,8 +17434,11 @@ boot();
      새 판으로 바꿀 때: ZIP 을 풀어 nurse/ 를 통째로 바꾸고 배포 — assets/slip 의 화면 캡처는 환자 이름·차트번호·생년월일을 가린 것으로 다시 덮어쓴다 -->
 <div id="nursePanel" class="nurse-panel" style="display:none">
   <div class="nurse-head"><b>간호 체크</b><span style="flex:1"></span>
+    <button type="button" class="btn sm primary" onclick="nursePubOpen()" title="아티팩트에서 저장한 '사이트용 파일'을 올려 바로 바꿉니다">새 판 올리기</button>
+    <button type="button" class="btn sm" onclick="nurseVerOpen()" title="올린 판 목록 · 되돌리기">판 기록</button>
     <button type="button" class="btn sm" onclick="window.open('/dongseon/nurse/','_blank')" title="새 창(탭)으로 열기">새 창</button>
     <button type="button" class="btn sm" onclick="closeNurse()" title="닫기">✕</button></div>
+  <div id="nursePub" class="nurse-pub" style="display:none"></div>
   <iframe id="nurseFrame" title="간호 체크"></iframe>
 </div>
 <style>
@@ -17443,11 +17446,62 @@ boot();
   .nurse-head{display:flex;align-items:center;gap:8px;padding:8px 14px;border-bottom:1px solid var(--line)}
   .nurse-head b{font-size:15px}
   .nurse-panel iframe{flex:1;width:100%;border:0;background:#fff}
+  .nurse-pub{border-bottom:1px solid var(--line);padding:10px 14px;background:var(--panel2);font-size:13.5px;line-height:1.7;max-height:45vh;overflow:auto}
+  .nurse-pub .np-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:4px 0}
+  .nurse-pub .np-ver{display:flex;gap:10px;align-items:center;padding:4px 0;border-top:1px dashed var(--line)}
+  .nurse-pub .np-ver.cur b{color:var(--accent,#2563eb)}
+  .nurse-pub .np-err{color:#dc2626;font-weight:700}
   body.nurse-open #waitPop{display:none!important}   /* 간호 체크를 보는 동안은 대기 10분 알림을 띄우지 않는다(닫으면 다시 보임) */
 </style>
 <script>
   window.openNurse=()=>{const f=document.getElementById('nurseFrame');if(!f.getAttribute('src'))f.setAttribute('src','/dongseon/nurse/');   // 처음 열 때만 불러온다(보드 로딩에 영향 없게)
     document.getElementById('nursePanel').style.display='';document.body.classList.add('nurse-open');};
+  /* 간호 체크 새 판 올리기 (2026-12-08): 간호팀이 Claude 아티팩트에서 고친 뒤 [사이트용 파일 저장]으로 받은 .json 을 올리면
+     바로 사이트에 반영(배포·확인 없이). 모든 판이 남고 [판 기록]에서 한 번에 되돌린다. 서버: src/nurse-pub.js */
+  const NP_API='/api/dongseon/nurse/';
+  const npEsc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  async function npFetch(path,init){const u=window.firebase&&firebase.auth().currentUser;if(!u)throw new Error('로그인이 필요합니다.');
+    const tok=await u.getIdToken();const r=await fetch(NP_API+path,Object.assign({},init||{},{headers:Object.assign({authorization:'Bearer '+tok},(init&&init.headers)||{})}));
+    const j=await r.json().catch(()=>({}));if(!r.ok){const e=new Error(j.error||('오류 '+r.status));e.j=j;e.status=r.status;throw e;}return j;}
+  const npBox=()=>document.getElementById('nursePub');
+  const npReload=()=>{const fr=document.getElementById('nurseFrame');fr.setAttribute('src','/dongseon/nurse/?t='+Date.now());};
+  window.nursePubClose=()=>{npBox().style.display='none';npBox().innerHTML='';};
+  window.nursePubOpen=()=>{const b=npBox();b.style.display='';
+    b.innerHTML=`<div class="np-row"><b>새 판 올리기</b><span style="flex:1"></span><button class="btn sm" onclick="nursePubClose()">닫기</button></div>
+      <div>① Claude 아티팩트(간호 체크)에서 고친 뒤, 오른쪽 아래 <b>[사이트용 파일 저장]</b> → <b>간호체크_사이트용.json</b> 파일을 받습니다.<br>
+      ② 아래에서 그 파일을 고르고 <b>[올리기]</b> → 바로 사이트에 바뀝니다. 잘못 올렸으면 <b>[판 기록]</b>에서 전 판으로 되돌리세요.</div>
+      <div class="np-row"><input type="file" id="npFile" accept=".json,application/json">
+        <input type="text" id="npNote" placeholder="무엇을 고쳤나요? (예: PRP 사진 교체)" maxlength="200" style="flex:1;min-width:200px">
+        <button class="btn sm primary" id="npGo" onclick="nursePubGo()">올리기</button></div>
+      <div id="npMsg"></div>`;};
+  const b64ToBytes=b=>{const s=atob(b);const u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return u;};
+  const shaHex=async u=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',u))].map(x=>x.toString(16).padStart(2,'0')).join('');
+  window.nursePubGo=async()=>{const msg=document.getElementById('npMsg'),go=document.getElementById('npGo');
+    const say=(t,err)=>{msg.innerHTML=err?'<span class="np-err">'+npEsc(t)+'</span>':npEsc(t);};
+    const file=document.getElementById('npFile').files[0];if(!file){say('파일을 먼저 고르세요.',1);return;}
+    go.disabled=true;
+    try{say('파일 읽는 중…');let B;try{B=JSON.parse(await file.text());}catch(e){throw new Error('읽을 수 없는 파일입니다. 아티팩트의 [사이트용 파일 저장]으로 받은 .json 인지 확인하세요.');}
+      if(!B||B.kind!=='nurse-bundle'||!B.files||!B.files['index.html'])throw new Error('간호 체크 사이트용 파일이 아닙니다.');
+      const items=[];for(const [p,v] of Object.entries(B.files)){const u=b64ToBytes(v.b64||'');if(!u.length)continue;items.push({p,u,sha:await shaHex(u)});}
+      const {missing}=await npFetch('have',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({shas:[...new Set(items.map(i=>i.sha))]})});
+      const need=new Set(missing);const up=items.filter(i=>need.has(i.sha)&&(need.delete(i.sha)||true));
+      for(let k=0;k<up.length;k++){say('올리는 중… '+(k+1)+' / '+up.length+' ('+up[k].p+')');await npFetch('blob/'+up[k].sha,{method:'PUT',body:up[k].u});}
+      const manifest={};for(const i of items)manifest[i.p]={sha:i.sha,size:i.u.length};
+      const body={manifest,note:document.getElementById('npNote').value.trim()};
+      say('반영 중…');let r;
+      try{r=await npFetch('publish',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});}
+      catch(e){if(e.j&&e.j.shrink&&confirm(e.message+'\n\n그래도 올릴까요?')){body.force=true;r=await npFetch('publish',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});}else throw e;}
+      say('✅ 올렸습니다 ('+r.id+'번 판, 새로 올린 파일 '+up.length+'개). 다른 PC 는 15초쯤 뒤 바뀝니다.');npReload();
+    }catch(e){say(e.message||String(e),1);}finally{go.disabled=false;}};
+  window.nurseVerOpen=async()=>{const b=npBox();b.style.display='';b.innerHTML='불러오는 중…';
+    try{const {cur,list}=await npFetch('versions');
+      const row=(id,label,sub)=>`<div class="np-ver ${id===cur?'cur':''}"><b>${label}</b><span style="flex:1;color:var(--sub)">${sub}</span>${id===cur?'<span>지금 보이는 판</span>':`<button class="btn sm" onclick="nurseVerSet(${id})">이 판으로</button>`}</div>`;
+      b.innerHTML=`<div class="np-row"><b>판 기록</b><span style="flex:1"></span><button class="btn sm" onclick="nursePubClose()">닫기</button></div>`+
+        list.map(v=>row(v.id,v.id+'번',npEsc((v.at||'').replace('T',' ').slice(0,16))+' · '+npEsc((v.who||'').split('@')[0])+(v.note?' · '+npEsc(v.note):''))).join('')+
+        row(0,'기본','개발팀이 배포한 판 (public/dongseon/nurse)');
+    }catch(e){b.innerHTML='<span class="np-err">'+npEsc(e.message)+'</span> <button class="btn sm" onclick="nursePubClose()">닫기</button>';}};
+  window.nurseVerSet=async id=>{if(!confirm((id?id+'번 판':'기본 판')+'으로 바꿀까요?'))return;
+    try{await npFetch('current',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({id})});npReload();nurseVerOpen();}catch(e){alert(e.message);}};
   window.closeNurse=()=>{document.getElementById('nursePanel').style.display='none';document.body.classList.remove('nurse-open');};
   document.addEventListener('keydown',e=>{if(e.key==='Escape'){const p=document.getElementById('nursePanel');if(p&&p.style.display!=='none')closeNurse();}});
 </script>

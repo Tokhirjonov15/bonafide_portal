@@ -17,6 +17,7 @@ import { resetPlan } from "./stock-reset.js";
 import { foldState } from "./state-fold.js";
 import { buildDgamtUrl, parseDgamtXml, itemWarning, safeMessage, createCache, friendlyMessage } from "./hira.js";
 import { normCountQty, adjustment, summarize, planOut, floorTotal } from "./stocktake.js";
+import { nurseServe, nurseApi } from "./nurse-pub.js";
 import { normTransfer, newTransferTag, transferMemo, transferPairs, parseTransferMemo, NOT_TRANSFER_SQL } from "./transfer.js";
 
 let schemaReady = false;
@@ -2806,6 +2807,7 @@ export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
 
+    if (url.pathname.startsWith("/dongseon/nurse/")) return nurseServe(request, env);   // 간호 체크 — 직원이 올린 판이 있으면 그것 (2026-12-08)
     if (!url.pathname.startsWith("/api/")) {
       return env.ASSETS.fetch(request);
     }
@@ -2860,6 +2862,11 @@ export default {
       const email = await fbEmailFromRequest(request);
       if (!email || !email.endsWith(FB_AUTH_SUFFIX)) return json({ error: "로그인이 필요합니다." }, 401);
       return dongseonReadMeter(request, env, url, email);
+    }
+    if (url.pathname.startsWith("/api/dongseon/nurse/")) {   // 간호 체크 새 판 올리기·되돌리기 (2026-12-08) — 로그인한 직원 누구나
+      const email = await fbEmailFromRequest(request);
+      if (!email || !email.endsWith(FB_AUTH_SUFFIX)) return json({ error: "로그인이 필요합니다." }, 401);
+      return nurseApi(request, env, url, email);
     }
     if (url.pathname.startsWith("/api/dongseon/kb/")) {   // 고시 체크 — 로그인한 직원 본인 기록만
       const email = await fbEmailFromRequest(request);
