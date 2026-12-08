@@ -1012,6 +1012,12 @@ function manualStatHtml(docs){const days=docs.filter(d=>(d.manual||[]).some(m=>!
     <div class="scroll"><table class="plain" style="max-width:none"><thead><tr><th>치료사</th><th>합계</th>${days.map(d=>`<th title="${d.date}">${Number(d.date.slice(8))}일</th>`).join('')}</tr></thead><tbody>
     ${ks.map(k=>`<tr><td>${esc(names.get(k))}</td><td><strong>${tot(k)}</strong></td>${days.map(d=>{const v=by.get(k).get(d.date)||0;return `<td class="${v?'':'muted'}"${v?' style="background:#d9ead3"':''}>${v||''}</td>`;}).join('')}</tr>`).join('')}
     </tbody></table></div><p class="note">스케줄 오른쪽 Manual Tx 표에 적힌 치료사 이름으로 셉니다. 이름이 틀리게 적힌 줄은 따로 한 줄로 나옵니다 — 스케줄에서 고쳐 주세요.</p>`;}
+/* 일자별 특이사항 메모 (2026-12-08 요청) — 접힌 줄에서 바로 보이고 적는다. 칸을 벗어나거나 Enter 면 저장. 요약줄(summary) 안이라 클릭·Enter·스페이스가 접기/펼치기로 가지 않게 막는다 */
+function statNoteInput(date){const v=(META.statNotes||{})[date]||'';
+  return `<input class="stat-note${v?' has':''}" value="${A(v)}" placeholder="특이사항 메모" maxlength="300" title="${A(v||'이 날 특이사항 메모 — 적고 Enter 또는 칸 밖을 누르면 저장')}"
+    onclick="event.preventDefault()" onkeyup="if(event.key===' ')event.preventDefault()" onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur();}"
+    onchange="statNoteSave('${date}',this)">`;}
+window.statNoteSave=async(date,el)=>{const r=await saveStatNote(date,el.value);if(!r.ok){toast(r.message||'저장하지 못했습니다');return;}el.classList.toggle('has',!!el.value.trim());toast('메모를 저장했습니다',1500);};
 function renderTreatPage(){const {year,month,ym}=pickYm(R.q);const docs=monthDocs(ym);
   let h=`<div class="daybar"><h1>치료 통계 · ${year}년 ${month}월</h1><div class="days" style="margin:0">${monthPills('treat',ym)}</div></div>`;
   if(!docs)return h+LOADING;const b=breakdown(docs);
@@ -1026,7 +1032,7 @@ function renderTreatPage(){const {year,month,ym}=pickYm(R.q);const docs=monthDoc
     ${b.other.length?`<p class="note">목록에 없는 코드: ${b.other.map(o=>`${esc(o.code)} ${o.total}건`).join(', ')}. 예약 입력창에서 코드를 목록대로 고쳐 주세요.</p>`:''}
     ${manualStatHtml(docs)}
     <h2 class="h2">일자별</h2>
-    ${b.days.map(d=>`<details class="day-details" ${TREAT_OPEN?'open':''}><summary><strong>${d.day}일</strong> <span class="who small">${d.date}</span> · 총 ${d.total}건 <a href="${href('schedule',{date:d.date})}" class="pill small">스케줄 보기</a></summary>
+    ${b.days.map(d=>`<details class="day-details" ${TREAT_OPEN?'open':''}><summary><strong>${d.day}일</strong> <span class="who small">${d.date}</span> · 총 ${d.total}건 <a href="${href('schedule',{date:d.date})}" class="pill small">스케줄 보기</a>${statNoteInput(d.date)}</summary>
       <div class="code-tables">${d.tables.map(t=>codeTable(t,b.therapists,String(d.day))).join('')}</div></details>`).join('')}
     <p class="note">시트의 통계 탭과 같은 코드 목록입니다. 0이 아닌 칸은 초록으로 표시됩니다. 예약만 잡힌 것은 세지 않고, 방문 체크(점)가 된 것만 올라갑니다.</p>`;
   return h;}

@@ -272,6 +272,7 @@ table.codes .sel,table.codes td.hit.sel{background:#bfdbfe;outline:1px solid #3b
 table.codes tr.nz td.code{color:var(--text)}
 .day-details{border:1px solid var(--line);border-radius:8px;padding:6px 12px;margin-bottom:6px}
 .day-details summary{cursor:pointer;display:flex;gap:8px;align-items:center}
+.stat-note{flex:1;min-width:120px;max-width:560px;margin-left:6px;font:inherit;font-size:13.5px;padding:4px 10px;border:1px dashed var(--line);border-radius:6px;background:transparent;color:inherit}.stat-note:focus{outline:none;border-style:solid;border-color:#2563eb;background:#fff}.stat-note.has{border:1px solid #f0c36d;background:#fff7e0;font-weight:700}   /* 일자별 특이사항 메모 (2026-12-08) */
 /* 그래프 */
 :root{--viz-series:#2a78d6;--viz-grid:#e5e7eb;--viz-axis:#9aa3ad;--viz-text:#52514e}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--viz-series:#3987e5;--viz-grid:#2a2f37;--viz-axis:#6b7280;--viz-text:#c3c2b7}}
@@ -443,7 +444,7 @@ AUTH.onAuthStateChanged(async u=>{
   loadManualRoster();   // 물리치료 직원 → [가져오기] 열림 (2026-10-08)
   document.getElementById('login').hidden=true;document.getElementById('app').hidden=false;
   C.meta.onSnapshot(s=>{const d=s.exists?s.data():{};
-    META={therapists:Array.isArray(d.therapists)?d.therapists:[],consults:d.consults||{},dataDays:Array.isArray(d.dataDays)?d.dataDays.slice().sort():[],manualNames:d.manualNames||{},nextTid:d.nextTid||0,txMinutes:d.txMinutes||{},docDuty:(d.docDuty&&typeof d.docDuty==='object')?d.docDuty:{}};
+    META={therapists:Array.isArray(d.therapists)?d.therapists:[],consults:d.consults||{},dataDays:Array.isArray(d.dataDays)?d.dataDays.slice().sort():[],manualNames:d.manualNames||{},nextTid:d.nextTid||0,txMinutes:d.txMinutes||{},docDuty:(d.docDuty&&typeof d.docDuty==='object')?d.docDuty:{},statNotes:(d.statNotes&&typeof d.statNotes==='object')?d.statNotes:{}};
     metaReady=true;remoteRender();},e=>{console.warn('meta',e);toast('설정을 읽지 못했습니다');});
   /* 급여 도수 선행조건 (2026-11-20 요청) — 비트 DB 에이전트(db2.9)가 bitRx/_gd 에 오늘 온 환자 상태. 오늘 표의 환자 칸에 ✓/✕ */
   try{DB.collection('bitRx').doc('_gd').onSnapshot(s=>{const v=s.exists?s.data():null;window.GD4=(v&&v.day===todayYmd())?v:null;remoteRender();},e=>console.warn('gd',e));}catch(e){console.warn(e);}
@@ -721,6 +722,9 @@ async function addTherapist(name){const n=clean(name,20);if(!n)return {ok:false,
   return r.ok?{ok:true,value:{id}}:r;}
 const setThFlag=(id,k,v)=>commitMeta(m=>{const t=m.therapists.find(x=>x.id===id);if(!t)return {ok:false,message:'치료사를 찾지 못했습니다.'};t[k]=v;return {ok:true};},[{action:'update',entity:'therapists',entityId:String(id),after:{[k]:v}}]);
 const setThOrder=ids=>commitMeta(m=>{ids.forEach((id,i)=>{const t=m.therapists.find(x=>x.id===id);if(t)t.sortOrder=i+1;});return {ok:true};},[{action:'update',entity:'therapists',entityId:'order',after:{order:ids}}]);   // 통계 표 순서 (2026-12-01)
+/* 치료 통계 일자별 특이사항 메모 (2026-12-08 요청) — pt4Meta/main.statNotes {날짜: 글} */
+async function saveStatNote(date,text){const t=String(text||'').trim().slice(0,300);
+  return commitMeta(m=>{m.statNotes=m.statNotes||{};if((m.statNotes[date]||'')===t)return {ok:true};if(t)m.statNotes[date]=t;else delete m.statNotes[date];return {ok:true};},[{action:'update',entity:'stat_note',entityId:date,date,after:{text:t}}]);}
 async function saveConsult(date,tid,count){const n=Number(count);if(!Number.isInteger(n)||n<0||n>9999)return {ok:false,message:'숫자를 입력하세요.'};const ym=ymOf(date);
   return commitMeta(m=>{m.consults=m.consults||{};m.consults[ym]=m.consults[ym]||{};m.consults[ym][tid]=n;return {ok:true};},[{action:'update',entity:'month_consults',entityId:`${ym}:${tid}`,date,after:{count:n}}]);}
 
