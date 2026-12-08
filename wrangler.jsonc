@@ -9,7 +9,10 @@
   "main": "src/index.js",
   "assets": {
     "directory": "./public",
-    "binding": "ASSETS"
+    "binding": "ASSETS",
+    // 간호 체크(2026-12-08): 직원이 올린 판(D1)을 먼저 보여 줘야 하므로 이 경로는 정적 파일보다 Worker 가 먼저 받는다.
+    // (없으면 public/dongseon/nurse/ 정적 파일이 바로 나가서 [새 판 올리기]가 반영되지 않는다)
+    "run_worker_first": ["/dongseon/nurse/*"]
   },
   // 자체 도메인(2026-12-01). workers.dev 주소도 그대로 둔다 — PC 에이전트·watcher·업데이트가 그 주소를 쓴다
   "routes": [
