@@ -23,7 +23,7 @@ param([string]$Pc = $env:COMPUTERNAME,
       [string]$Portal = 'https://bonafide-portal.seoulgijibae.workers.dev',
       [switch]$Test)               # 마이크 시험: 3초 녹음해서 소리 크기만 알려 주고 끝
 $ErrorActionPreference = 'Continue'
-$RecVer = 'r2.2'   # r2.2 (2026-12-02): 받아쓰기를 conhost --headless 로 띄워 Windows 11 에서 검은 창이 뜨지 않게. r2.1 (2026-11-26): 녹음 시작이 실패하면(진료실3: 마이크 없음 — MCI 328) 1.5초마다 다시 해 보며 기록을 가득 채우던 것 → 30초마다, 기록은 5분에 한 줄 + Windows 녹음 장치 수·이름. r2.0: 감시 스크립트(v4.1~)가 사이트의 rec.json 을 보고 이 파일을 바꿔 준다(진료실 PC 에 가지 않고). 15초마다 clinic_rec.alive 에 '살아 있음'을 적는다 —
+$RecVer = 'r2.3'   # r2.3 (2026-12-08): 꺼 둠 — 녹음하지 않는다(아래 $RecOff). r2.2 (2026-12-02): 받아쓰기를 conhost --headless 로 띄워 Windows 11 에서 검은 창이 뜨지 않게. r2.1 (2026-11-26): 녹음 시작이 실패하면(진료실3: 마이크 없음 — MCI 328) 1.5초마다 다시 해 보며 기록을 가득 채우던 것 → 30초마다, 기록은 5분에 한 줄 + Windows 녹음 장치 수·이름. r2.0: 감시 스크립트(v4.1~)가 사이트의 rec.json 을 보고 이 파일을 바꿔 준다(진료실 PC 에 가지 않고). 15초마다 clinic_rec.alive 에 '살아 있음'을 적는다 —
                    #   5분 넘게 안 적히면 감시 스크립트가 다시 띄운다(11/24~26 진료실2: 아침 몇 건 뒤 기록 없이 멈춤). 10분마다 지금 상태를 기록에 남긴다
 $ApiKey    = 'AIzaSyDBj3z-Qj9DyT1ZgDNps1-Yp9ZBopeWr0w'
 $ProjectId = 'bonafide-dongseon-108e2'
@@ -424,6 +424,16 @@ function PushTexts() {
   if ($changed) { QueueSet $keep }
 }
 if ($SttJob) { RunStt $SttJob; exit }   # (내부용) OpenAI 받아쓰기만 하고 끝 — 아래 화면·녹음은 띄우지 않는다
+
+# ── r2.3 (2026-12-08) 꺼 둠: 진료 녹음은 동선관리 🎙(진료실 PC 브라우저)만 쓴다 ──
+#  이 프로그램은 원장님 PC 의 Windows '기본 녹음 장치'로 녹음하는데 그 소리가 0% 라 빈 녹음만 OpenAI 로 보내고(1분 약 9원)
+#  환자 녹음기록에 '(받아쓴 말이 없습니다)'·'마이크 소리가 아주 작게' 가 쌓였다. 다시 켜려면 $RecOff = $false 로 바꾸고 버전을 올려
+#  node tools/publish_watcher.mjs rec → 감시가 30분 안에 바꿔 준다. 꺼 둔 동안에도 15초마다 alive(off)를 적어 감시가 '멈춤'으로 다시 띄우지 않게 한다
+$RecOff = $true
+if ($RecOff -and -not $Test) {
+  Log "꺼 둠 ${RecVer}: 녹음하지 않음 — 진료 녹음은 동선관리 🎙 로"
+  while ($true) { try { [IO.File]::WriteAllText($AliveFile, "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')|$RecVer|off") } catch {}; Start-Sleep -Seconds 15 }
+}
 
 # ── 알림 영역 아이콘 ──
 function DotIcon($r, $g, $b) { $bm = New-Object Drawing.Bitmap 16, 16; $gr = [Drawing.Graphics]::FromImage($bm); $gr.SmoothingMode = 'AntiAlias'
